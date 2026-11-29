@@ -31,7 +31,6 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unistd.h>
 
 #ifndef XRDHOVER_VERSION
 #define XRDHOVER_VERSION "0.0.0"
@@ -41,15 +40,6 @@ namespace xrdhover {
 namespace {
 
 using Clock = std::chrono::steady_clock;
-
-std::string DefaultJobId() {
-    char buf[256];
-    if (gethostname(buf, sizeof(buf)) == 0) {
-        buf[sizeof(buf) - 1] = '\0';
-        if (buf[0] != '\0') return std::string(buf);
-    }
-    return "local";
-}
 
 // e.g. "4.00 Gbps (from '4Gbps')", or "uncapped".
 std::string DescribeTargetRate(const RunConfig& cfg) {
@@ -61,7 +51,7 @@ std::string DescribeTargetRate(const RunConfig& cfg) {
 
 void PrintDryRun(const RunConfig& cfg) {
     std::printf("run_id:         %s\n", cfg.run_id.c_str());
-    std::printf("job_id:         %s\n", cfg.job_id.empty() ? "(hostname|local)" : cfg.job_id.c_str());
+    std::printf("job_id:         %s\n", cfg.job_id.empty() ? "(hostname|unknown)" : cfg.job_id.c_str());
     std::printf("duration:       %s\n", FormatDuration(cfg.duration_s).c_str());
     std::printf("endpoint:       %s\n", cfg.endpoint.c_str());
     std::printf("filelist:       %s (%zu files)\n", cfg.filelist_path.c_str(), cfg.files.size());
@@ -134,7 +124,7 @@ int RunEngine(const RunConfig& cfg) {
     Scheduler sched(cfg);
 
     MetricsRegistry registry;
-    const std::string job_id = cfg.job_id.empty() ? DefaultJobId() : cfg.job_id;
+    const std::string job_id = cfg.job_id.empty() ? LocalHostname() : cfg.job_id;
     registry.SetLabels(cfg.run_id, job_id, cfg.target, cfg.endpoint);
     registry.SetConfigGauges(cfg.target_rate_bytes_per_s, cfg.max_inflight);
 

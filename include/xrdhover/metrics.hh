@@ -33,6 +33,12 @@ inline constexpr const char* kUnknownDataServer = "unknown";
 // CMS-site rollup key when sitename is missing. Prom site series use this so
 // mapped + unmapped sum to the link totals.
 inline constexpr const char* kUnmappedCmsSite = "unmapped";
+// gethostname() failed or returned empty. Default job_id and the Prometheus
+// host label both use this so a broken hostname still matches in Grafana.
+inline constexpr const char* kUnknownHost = "unknown";
+
+// Worker hostname. Returns kUnknownHost when gethostname() fails or is empty.
+std::string LocalHostname();
 
 struct HistogramSnapshot {
     std::vector<double> bounds;       // finite upper bounds (excludes +Inf)

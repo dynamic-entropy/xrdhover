@@ -9,8 +9,19 @@
 using xrdhover::ErrorClass;
 using xrdhover::Histogram;
 using xrdhover::HistogramPercentile;
+using xrdhover::LocalHostname;
 using xrdhover::MetricsRegistry;
 using xrdhover::SampleProcess;
+
+TEST(MetricsRegistry, DefaultHostMatchesLocalHostname) {
+    MetricsRegistry r;
+    r.SetLabels("run1", "job1", "default", "root://localhost/");
+    EXPECT_EQ(r.Snapshot(1.0).host, LocalHostname());
+    EXPECT_FALSE(LocalHostname().empty());
+
+    r.SetHost("");
+    EXPECT_EQ(r.Snapshot(1.0).host, LocalHostname());
+}
 
 TEST(Histogram, ObserveAndCount) {
     Histogram h;

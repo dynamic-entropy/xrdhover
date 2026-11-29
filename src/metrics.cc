@@ -7,15 +7,16 @@
 #include <unistd.h>
 
 namespace xrdhover {
-namespace {
 
 std::string LocalHostname() {
     char buf[256];
-    if (gethostname(buf, sizeof(buf)) != 0) return "unknown";
+    if (gethostname(buf, sizeof(buf)) != 0) return kUnknownHost;
     buf[sizeof(buf) - 1] = '\0';
-    if (buf[0] == '\0') return "unknown";
+    if (buf[0] == '\0') return kUnknownHost;
     return std::string(buf);
 }
+
+namespace {
 
 size_t BucketIndex(double value) {
     for (size_t i = 0; i < kLatencyBucketBounds.size(); ++i) {

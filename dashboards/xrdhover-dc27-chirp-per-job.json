@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "One series per xrdhover process on the chirp path (job=integrations/unix). job_id is SOURCE__DEST__proc. host is the worker gethostname(). The fleet dashboard sums these away. Freshness is the same 120s push_time join.",
+  "description": "One series per xrdhover process on the chirp path (job=integrations/unix). job_id is SOURCE__DEST__proc. host is the worker gethostname(). The fleet dashboard sums these away. Freshness is the 120s push_time join on (job, src_dst, job_id, host).",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -56,7 +56,7 @@
         {
           "datasource": {"type": "prometheus", "uid": "${datasource}"},
           "editorMode": "code",
-          "expr": "(last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) * 8",
+          "expr": "(last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) * 8",
           "legendFormat": "{{job_id}} {{host}}",
           "refId": "A"
         }
@@ -91,7 +91,7 @@
         {
           "datasource": {"type": "prometheus", "uid": "${datasource}"},
           "editorMode": "code",
-          "expr": "(sum by (host) (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120))) * 8",
+          "expr": "(sum by (host) (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120))) * 8",
           "legendFormat": "{{host}}",
           "refId": "A"
         }
@@ -119,7 +119,7 @@
         {
           "datasource": {"type": "prometheus", "uid": "${datasource}"},
           "editorMode": "code",
-          "expr": "last_over_time(xrdhover_inflight_reads{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
+          "expr": "last_over_time(xrdhover_inflight_reads{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
           "legendFormat": "{{job_id}} {{host}}",
           "refId": "A"
         }
@@ -147,7 +147,7 @@
         {
           "datasource": {"type": "prometheus", "uid": "${datasource}"},
           "editorMode": "code",
-          "expr": "last_over_time(xrdhover_bytes_read_total{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
+          "expr": "last_over_time(xrdhover_bytes_read_total{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
           "legendFormat": "{{job_id}} {{host}}",
           "refId": "A"
         }
@@ -175,7 +175,7 @@
         {
           "datasource": {"type": "prometheus", "uid": "${datasource}"},
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5, sum by (job_id, host, le) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)))",
+          "expr": "histogram_quantile(0.5, sum by (job_id, host, le) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)))",
           "legendFormat": "{{job_id}} {{host}}",
           "refId": "A"
         }

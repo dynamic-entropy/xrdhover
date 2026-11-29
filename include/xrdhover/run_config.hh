@@ -37,7 +37,7 @@ struct RunConfig {
     // Metrics / FileSink
     std::string results_dir = "results";
     double snapshot_interval_s = 15.0;
-    std::string job_id;       // empty → hostname or "local"
+    std::string job_id;       // empty → LocalHostname() (hostname or "unknown")
     bool write_results = true;  // --no-results disables FileSink
     std::string target = "default";  // label; single-target CLI
 

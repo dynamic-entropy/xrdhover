@@ -14,7 +14,7 @@ namespace xrdhover {
 //   src_dst  = workload run_id = SOURCE__DEST
 //              Grafana dimension (variable + legend). Shared by all N jobs
 //              on one matrix cell.
-//   replica  = sinks.job_id (hostname / "local" if unset)
+//   replica  = sinks.job_id (hostname, or "unknown" if gethostname fails)
 //              Uniqueness only. tckestrel sets SOURCE__DEST__k when N > 1.
 //              NOT a Grafana dimension — no variable, no legend, no split.
 //
@@ -44,6 +44,8 @@ namespace xrdhover {
 
 inline constexpr const char kPushReplicaLabel[] = "replica";
 
+// Empty job_id is not a failed gethostname (that case uses "unknown").
+// Keep a stable grouping key when a snapshot has no job_id at all.
 inline std::string PushReplicaValue(const std::string& job_id) {
     return job_id.empty() ? std::string("local") : job_id;
 }
