@@ -10,7 +10,8 @@ REPO="${REPO:-dynamic-entropy/xrdhover}"
 PREFIX="${PREFIX:-/usr/local}"
 CONFIG_DIR="${CONFIG_DIR:-/etc/xrdhover}"
 RESULTS_DIR="${RESULTS_DIR:-/var/lib/xrdhover/results}"
-ARCH="${ARCH:-linux-amd64}"
+# Empty means "pick the el9 asset for this machine" after uname.
+ARCH="${ARCH:-}"
 VERSION="${VERSION:-}"
 TMPDIR="${TMPDIR:-/tmp}"
 
@@ -66,13 +67,39 @@ echo "==> checking prerequisites"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
   add_missing "OS is $(uname -s), need Linux" \
-    "run this installer on linux/amd64 (el9 or newer; the binary is AlmaLinux 9)"
+    "run this installer on Linux (el9 or newer)"
 fi
 
 host_arch="$(uname -m)"
-if [[ "$host_arch" != "x86_64" && "$host_arch" != "amd64" ]]; then
-  add_missing "CPU arch is ${host_arch}, need x86_64" \
-    "this release binary is ${ARCH} only"
+case "$host_arch" in
+  x86_64|amd64) host_kind=amd64 ;;
+  aarch64|arm64) host_kind=aarch64 ;;
+  *) host_kind="" ;;
+esac
+
+if [[ -z "$ARCH" ]]; then
+  case "$host_kind" in
+    amd64) ARCH=linux-amd64 ;;
+    aarch64) ARCH=linux-aarch64 ;;
+  esac
+fi
+
+case "$ARCH" in
+  linux-amd64|linux-amd64-el10) need_kind=amd64 ;;
+  linux-aarch64|linux-aarch64-el10) need_kind=aarch64 ;;
+  *)
+    add_missing "ARCH is '${ARCH:-unset}'" \
+      "set ARCH to linux-amd64, linux-aarch64, linux-amd64-el10, or linux-aarch64-el10"
+    need_kind=""
+    ;;
+esac
+
+if [[ -z "$host_kind" ]]; then
+  add_missing "CPU arch is ${host_arch}" \
+    "release assets are amd64 (linux-amd64) and aarch64 (linux-aarch64)"
+elif [[ -n "$need_kind" && "$host_kind" != "$need_kind" ]]; then
+  add_missing "CPU arch is ${host_arch}, ARCH=${ARCH} needs ${need_kind}" \
+    "use linux-${host_kind} or linux-${host_kind}-el10"
 fi
 
 have_cmd curl || add_missing "command 'curl'" "$(pkg_hint curl)"
@@ -113,7 +140,9 @@ if [[ ${#MISSING[@]} -gt 0 ]]; then
     i=$((i + 1))
   done
   echo >&2
-  echo "The release binary is built on AlmaLinux 9 (el9). On el9/el10:" >&2
+  echo "Default assets are AlmaLinux 9 (linux-amd64, linux-aarch64)." >&2
+  echo "el10 assets are linux-amd64-el10 and linux-aarch64-el10 (set ARCH)." >&2
+  echo "On el9/el10:" >&2
   echo "  sudo dnf install -y epel-release curl tar coreutils" >&2
   echo "  sudo dnf config-manager --set-enabled crb   # if needed" >&2
   echo "  sudo dnf install -y xrootd-client libcurl openssl-libs" >&2

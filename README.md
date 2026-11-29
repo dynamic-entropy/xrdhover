@@ -11,12 +11,14 @@ All traffic is tagged `XRD_APPNAME=xrdhover/<version>` so server-side
 monitoring (MONIT) can identify it. If `XRD_APPNAME` is already set, that
 value is sent instead.
 
-## Install (linux/amd64)
+## Install
 
 From [GitHub Releases](https://github.com/dynamic-entropy/xrdhover/releases).
-The `linux-amd64` tarball is an **AlmaLinux 9** build (glibc 2.34, OpenSSL 3).
-That is the CMS Connect / tckestrel WN (`+REQUIRED_OS=rhel9`). Requires
-`xrootd-client` 6 (`libXrdCl.so.6`) on the host, or CMSSW `LD_LIBRARY_PATH` on the grid.
+`linux-amd64` and `linux-aarch64` are **AlmaLinux 9** builds (glibc 2.34, OpenSSL 3).
+`linux-amd64` is the CMS Connect / tckestrel WN (`+REQUIRED_OS=rhel9`).
+`linux-amd64-el10` and `linux-aarch64-el10` are AlmaLinux 10 builds.
+`install.sh` selects `linux-amd64` or `linux-aarch64` from `uname -m`.
+Requires `xrootd-client` 6 (`libXrdCl.so.6`) on the host, or CMSSW `LD_LIBRARY_PATH` on the grid.
 
 ```sh
 curl -fsSL https://github.com/dynamic-entropy/xrdhover/releases/latest/download/install.sh | sudo bash
@@ -36,7 +38,7 @@ xrdhover version
 | Layer | Pin |
 |---|---|
 | Glidein | `+REQUIRED_OS=rhel9` (el9) |
-| Binary | `linux-amd64` = AlmaLinux 9 + XRootD 6. Do not ship an el10 build. |
+| Binary | `linux-amd64` = AlmaLinux 9 + XRootD 6. el10 is `linux-amd64-el10`. |
 | `libXrdCl.so.6` | `run_xrdhover.sh` takes `LD_LIBRARY_PATH` from scram runtime of `CMSSW_20_1_0_pre2` (`el9_*`, cmsdist 6.0.2) |
 
 CMS glideins do not ship XrdCl. Do not use CVMFS for the **executable**. Do not
@@ -122,13 +124,15 @@ on one dashboard. See [dashboards/README.md](dashboards/README.md).
 
 Requires CMake ≥ 3.24, C++17, **XRootD 6** client libraries, libcurl, OpenSSL.
 
-The GitHub `linux-amd64` release is produced with `ALMA_VERSION=9`. CI unit-tests
-el9 and el10. Building on el10 (`ALMA_VERSION=10`) is fine locally; do not
-upload that tarball as `linux-amd64` for tckestrel.
+CI tests and publishes AlmaLinux 9 and 10 on `linux/amd64` and `linux/arm64`.
+`linux-amd64` and `linux-aarch64` stay the el9 artifacts tckestrel fetches
+(`BUILD_OS` `el9-amd64` and `el9-aarch64`). el10 tarballs use the `-el10` suffix.
 
 ```sh
 cmake -S . -B build
 cmake --build build -j
 ctest --test-dir build --output-on-failure
-ALMA_VERSION=9 ./scripts/build-release.sh   # → dist/xrdhover-*-linux-amd64.tar.gz
+./scripts/build-release.sh                  # el9 amd64 → linux-amd64
+ALMA_VERSION=10 ./scripts/build-release.sh  # → linux-amd64-el10
+PLATFORM=linux/arm64 ./scripts/build-release.sh  # el9 arm64 → linux-aarch64
 ```

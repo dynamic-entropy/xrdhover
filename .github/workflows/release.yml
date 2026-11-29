@@ -9,17 +9,33 @@ permissions:
   contents: write
 
 jobs:
-  linux-amd64:
-    runs-on: ubuntu-latest
+  package:
+    # el9 assets keep the names tckestrel fetches: linux-amd64, linux-aarch64.
+    # el10 assets use the -el10 suffix (linux-amd64-el10, linux-aarch64-el10).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - alma: "9"
+            platform: linux/amd64
+            runner: ubuntu-24.04
+            cpu: amd64
+          - alma: "10"
+            platform: linux/amd64
+            runner: ubuntu-24.04
+            cpu: amd64
+          - alma: "9"
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            cpu: aarch64
+          - alma: "10"
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            cpu: aarch64
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
 
       - name: Resolve version
         id: ver
@@ -28,13 +44,52 @@ jobs:
           version="${tag#v}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
-      - name: Build release tarball (el9 amd64)
+      - name: Build release tarball
         env:
           VERSION: ${{ steps.ver.outputs.version }}
-          ALMA_VERSION: "9"
+          ALMA_VERSION: ${{ matrix.alma }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
           chmod +x scripts/build-release.sh scripts/install.sh
           ./scripts/build-release.sh
+
+      - name: Upload tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: xrdhover-el${{ matrix.alma }}-${{ matrix.cpu }}
+          path: |
+            dist/xrdhover-*.tar.gz
+            dist/SHA256SUMS
+
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Download tarballs
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: xrdhover-*
+
+      - name: Stage release assets
+        run: |
+          mkdir -p release
+          find dist -name 'xrdhover-*.tar.gz' -exec cp {} release/ \;
+          find dist -name SHA256SUMS -print0 | sort -z | xargs -0 cat > release/SHA256SUMS
+          cp scripts/install.sh release/install.sh
+          chmod 0755 release/install.sh
+          echo "==> assets"
+          ls -l release
 
       - name: Create GitHub Release
         env:
@@ -44,6 +99,4 @@ jobs:
           gh release create "v${VERSION}" \
             --title "v${VERSION}" \
             --generate-notes \
-            "dist/xrdhover-${VERSION}-linux-amd64.tar.gz" \
-            "dist/SHA256SUMS" \
-            "dist/install.sh"
+            release/*
