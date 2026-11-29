@@ -105,8 +105,8 @@ int main(int argc, char** argv) {
             ->check(CLI::Range(0.0, 1.0));
     auto* max_bytes_opt = run_cmd->add_option(
         "--max-bytes", max_bytes_str,
-        "Session byte cap (SIZE, or 'auto' from --rate/--max-inflight; required SIZE when uncapped; "
-        "default auto)");
+        "Session byte cap (SIZE, '0' = read to EOF, or 'auto' from --rate/--max-inflight; "
+        "uncapped rejects auto; default auto)");
     auto* session_timeout_opt = run_cmd->add_option(
         "--session-timeout", session_timeout_str, "Per-session wall timeout (0 to disable; default 60s)");
     auto* connection_window_opt = run_cmd->add_option(

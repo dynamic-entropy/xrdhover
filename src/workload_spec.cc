@@ -522,11 +522,10 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
                         }
                     }
                 }
-                if (t.target_rate_bytes_per_s == 0 &&
-                    (t.pattern.max_bytes_auto || t.pattern.max_bytes == 0)) {
+                if (t.target_rate_bytes_per_s == 0 && t.pattern.max_bytes_auto) {
                     AddIssue(r, base + ".pattern.max_bytes",
-                             "uncapped target_rate requires explicit positive max_bytes "
-                             "(not 'auto' or 0)");
+                             "uncapped target_rate cannot use max_bytes auto; "
+                             "use 0 to read each file to EOF, or an explicit SIZE");
                 }
             }
 

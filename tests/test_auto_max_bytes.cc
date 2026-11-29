@@ -53,12 +53,13 @@ TEST(AutoMaxBytes, UncappedRejectsAuto) {
     EXPECT_THROW(ResolveRunConfig(cfg), std::runtime_error);
 }
 
-TEST(AutoMaxBytes, UncappedRejectsZeroMaxBytes) {
+TEST(AutoMaxBytes, UncappedZeroMaxBytesReadsToEof) {
     RunConfig cfg;
     cfg.max_bytes_auto = false;
     cfg.max_bytes = 0;
     cfg.target_rate_bytes_per_s = 0;
-    EXPECT_THROW(ResolveRunConfig(cfg), std::runtime_error);
+    ResolveRunConfig(cfg);
+    EXPECT_EQ(cfg.max_bytes, 0u);
 }
 
 TEST(AutoMaxBytes, UncappedKeepsExplicitMaxBytes) {

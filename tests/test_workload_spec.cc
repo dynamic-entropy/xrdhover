@@ -143,6 +143,27 @@ TEST(WorkloadSpec, UncappedRateTokens) {
     }
 }
 
+TEST(WorkloadSpec, UncappedZeroMaxBytesReadsToEof) {
+    json j = json::parse(R"({
+      "schema_version": 1,
+      "run_id": "x",
+      "duration": "30s",
+      "auth": {"mode": "x509"},
+      "targets": [{
+        "name": "t0",
+        "endpoint": "root://localhost:10945/",
+        "filelist": "files.txt",
+        "target_rate": "uncapped",
+        "max_inflight": 4,
+        "pattern": {"type": "sequential", "read_size": "1MiB", "max_bytes": "0"}
+      }]
+    })");
+    const auto r = ValidateWorkloadJson(j, FixtureDir().string());
+    ASSERT_TRUE(r.ok) << (r.issues.empty() ? "" : r.issues.front().message);
+    EXPECT_EQ(r.resolved.targets[0].pattern.max_bytes, 0u);
+    EXPECT_FALSE(r.resolved.targets[0].pattern.max_bytes_auto);
+}
+
 TEST(WorkloadSpec, UncappedRejectsAutoMaxBytes) {
     const auto r = ValidateWorkloadFile((FixtureDir() / "bad_uncapped_auto.json").string());
     EXPECT_FALSE(r.ok);

@@ -60,10 +60,10 @@ uint64_t ComputeBucketCapacity(const RunConfig& cfg) {
 
 void ResolveRunConfig(RunConfig& cfg) {
     if (cfg.target_rate_bytes_per_s == 0) {
-        if (cfg.max_bytes_auto || cfg.max_bytes == 0) {
+        if (cfg.max_bytes_auto) {
             throw std::runtime_error(
-                "uncapped rate requires explicit max_bytes (SIZE > 0); "
-                "'auto' and 0 are not allowed");
+                "uncapped rate cannot use max_bytes auto; "
+                "use 0 to read each file to EOF, or an explicit SIZE");
         }
         return;
     }

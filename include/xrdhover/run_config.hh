@@ -99,8 +99,8 @@ uint64_t ComputeOpBytes(const RunConfig& cfg, bool use_vector);
 uint64_t ComputeBucketCapacity(const RunConfig& cfg);
 
 // If max_bytes_auto and rate > 0, fill max_bytes from rate/max_inflight.
-// Uncapped (target_rate_bytes_per_s == 0) requires explicit max_bytes > 0 — throws
-// if max_bytes_auto or max_bytes == 0.
+// Uncapped (target_rate_bytes_per_s == 0) keeps max_bytes 0 as read-to-EOF.
+// max_bytes_auto throws: there is no rate to size a session from.
 void ResolveRunConfig(RunConfig& cfg);
 
 // Join endpoint + path into a root:// URL.
