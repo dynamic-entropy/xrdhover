@@ -15,24 +15,12 @@
       }
     ]
   },
-  "description": "xrdhover DC27 chirp path (job=integrations/unix): Alloy textfile collector via condor_chirp put. Gauges are last_over_time(...[2m]) so a missed scrape does not drop a live job from the sum. Freshness is last_over_time(xrdhover_push_time_seconds[2m]) < 120s joined on (job, src_dst, job_id). 120s covers chirp 30s + scrape holes without holding one-shot series for 5m (Target overlap bump).",
+  "description": "xrdhover DC27 chirp path (job=integrations/unix): Alloy textfile collector via condor_chirp put. Gauges are last_over_time(...[2m]) so a missed scrape does not drop a live job from the sum. Freshness is (time() - last_over_time(xrdhover_push_time_seconds[2m])) < 120s joined on (job, src_dst, job_id). 120s covers chirp 30s + scrape holes without holding one-shot series for 5m (Target overlap bump).",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
-    {
-      "asDropdown": false,
-      "icon": "dashboard",
-      "includeVars": false,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Pushgateway",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/xrdhover-dc27-pushgateway"
-    },
     {
       "asDropdown": false,
       "icon": "dashboard",

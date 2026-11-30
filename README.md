@@ -4,7 +4,7 @@ XRootD (`root://`) held-rate reader for CMS / WLCG data challenges.
 Formerly **xrd-readgen**.
 
 This is the **inner hold process** for [tckestrel](https://github.com/dynamic-entropy/tckestrel):
-one process per Condor job, token-bucket capped, metrics on a Pushgateway.
+one process per Condor job, token-bucket capped, metrics via condor_chirp.
 tckestrel owns Condor, Rucio, filelists, and the outer fleet loop.
 
 All traffic is tagged `XRD_APPNAME=xrdhover/<version>` so server-side
@@ -100,29 +100,25 @@ Workload `run` checks the x509 proxy: not group/other-writable, remaining TTL
 
 ## Metrics
 
-Pushgateway job default is `xrdhover`. The live view is a **link**
-(`src_dst` = `SOURCE__DEST`): scrape `xrdhover_achieved_rate_bytes`
-(bytes / wall; cumulative) against `xrdhover_target_rate_bytes`
-(token-bucket refill). Inflight is `xrdhover_inflight_reads` vs
-`xrdhover_max_inflight`. CMS-site attribution is `xrdhover_site_*` (`cms_site`,
-including `unmapped`). Disk hosts are not Prometheus series; they live in
-`result.json`. FileSessions rate is PromQL `rate(xrdhover_sessions_total[2m])`.
-Per-Read RTT is `xrdhover_read_op_seconds` (issue→complete; token wait is
-not included). Pushgateway grouping is `src_dst` + `replica`
-(`sinks.job_id`), not `instance`. `replica` exists so N jobs on one link do
-not overwrite each other; Grafana sums it away (not a variable or legend).
-See [include/xrdhover/push_group.hh](include/xrdhover/push_group.hh).
-The process DELETEs its Pushgateway group on exit unless
-`sinks.pushgateway.keep` is true.
+The live view is a **link** (`src_dst` = `SOURCE__DEST`). Chirp writes
+Prometheus text (`.prom`) and ClassAd gauges. Scrape
+`xrdhover_achieved_rate_bytes` (bytes / wall; cumulative) against
+`xrdhover_target_rate_bytes` (token-bucket refill). Inflight is
+`xrdhover_inflight_reads` vs `xrdhover_max_inflight`. CMS-site attribution
+is `xrdhover_site_*` (`cms_site`, including `unmapped`). Disk hosts are not
+Prometheus series; they live in `result.json`. FileSessions rate is PromQL
+`rate(xrdhover_sessions_total[2m])`. Per-Read RTT is
+`xrdhover_read_op_seconds` (issue→complete; token wait is not included).
+`job_id` is unique per Condor job so N jobs on one link stay distinct
+samples. Grafana sums it away (not a variable or legend).
 
-Import [dashboards/xrdhover-dc27-pushgateway.json](dashboards/xrdhover-dc27-pushgateway.json) (Pushgateway,
-`job=xrdhover`) and [dashboards/xrdhover-dc27-chirp.json](dashboards/xrdhover-dc27-chirp.json)
-(Alloy chirp, `job=integrations/unix`) into Grafana. Do not mix the two paths
-on one dashboard. See [dashboards/README.md](dashboards/README.md).
+Import [dashboards/xrdhover-dc27-chirp.json](dashboards/xrdhover-dc27-chirp.json)
+and [dashboards/xrdhover-dc27-chirp-per-job.json](dashboards/xrdhover-dc27-chirp-per-job.json)
+into Grafana. See [dashboards/README.md](dashboards/README.md).
 
 ## Build / test / release
 
-Requires CMake ≥ 3.24, C++17, **XRootD 6** client libraries, libcurl, OpenSSL.
+Requires CMake ≥ 3.24, C++17, **XRootD 6** client libraries, and OpenSSL.
 
 CI tests and publishes AlmaLinux 9 and 10 on `linux/amd64` and `linux/arm64`.
 `linux-amd64` and `linux-aarch64` stay the el9 artifacts tckestrel fetches

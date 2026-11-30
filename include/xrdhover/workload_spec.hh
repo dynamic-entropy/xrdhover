@@ -46,12 +46,6 @@ struct ClientTuningSpec {
     int request_timeout_s = 60;
 };
 
-struct PushgatewaySpec {
-    std::string url;
-    std::string job = "xrdhover";
-    bool keep = false;
-};
-
 struct ChirpSpec {
     bool classads = false;
     std::string prom_path;    // remote dir on AP for .prom files (empty = disabled)
@@ -63,7 +57,6 @@ struct SinkSpec {
     double snapshot_interval_s = 15.0;
     std::string job_id;
     bool write_results = true;
-    PushgatewaySpec pushgateway;
     ChirpSpec chirp;
     std::string site_map;        // resolved path (empty = none)
     std::string site_map_input;  // original JSON string

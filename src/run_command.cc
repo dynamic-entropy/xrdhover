@@ -8,7 +8,6 @@
 #include "xrdhover/inflight.hh"
 #include "xrdhover/log.hh"
 #include "xrdhover/metrics.hh"
-#include "xrdhover/pushgateway_sink.hh"
 #include "xrdhover/scheduler.hh"
 #include "xrdhover/site_map.hh"
 #include "xrdhover/sitename_resolver.hh"
@@ -18,7 +17,6 @@
 #include "xrdhover/xrdcl_env.hh"
 
 #include <XrdVersion.hh>
-#include <curl/curl.h>
 
 #include <algorithm>
 #include <atomic>
@@ -76,11 +74,6 @@ void PrintDryRun(const RunConfig& cfg) {
     std::printf("seed:           %" PRIu64 "\n", cfg.seed);
     std::printf("results_dir:    %s\n", cfg.write_results ? cfg.results_dir.c_str() : "(disabled)");
     std::printf("snapshot:       %s\n", FormatDuration(cfg.snapshot_interval_s).c_str());
-    std::printf("pushgateway:    %s\n",
-                cfg.pushgateway_url.empty() ? "(disabled)" : cfg.pushgateway_url.c_str());
-    if (!cfg.pushgateway_url.empty()) {
-        std::printf("push_job:       %s\n", cfg.pushgateway_job.c_str());
-    }
     std::printf("chirp_classads: %s\n", cfg.chirp_classads ? "on" : "off");
     std::printf("chirp_prom:     %s\n",
                 cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());
@@ -146,7 +139,6 @@ int RunEngine(const RunConfig& cfg) {
     } soft_fault_guard;
 
     std::unique_ptr<FileSink> sink;
-    std::unique_ptr<PushgatewaySink> push;
     double cpu_at_start = 0.0;
     if (cfg.write_results) {
         RunInfoMeta meta;
@@ -168,18 +160,6 @@ int RunEngine(const RunConfig& cfg) {
         }
         XRDHOVER_LOG_ERR("results: %s", sink->run_dir().c_str());
     }
-    if (!cfg.pushgateway_url.empty()) {
-        curl_global_init(CURL_GLOBAL_DEFAULT);
-        try {
-            push = std::make_unique<PushgatewaySink>(cfg.pushgateway_url, cfg.pushgateway_job);
-        } catch (const std::exception& e) {
-            XRDHOVER_LOG_ERR("error: %s", e.what());
-            return 2;
-        }
-        XRDHOVER_LOG_ERR("pushgateway: %s (job=%s src_dst=%s replica=%s)",
-                         cfg.pushgateway_url.c_str(), cfg.pushgateway_job.c_str(),
-                         cfg.run_id.c_str(), job_id.c_str());
-    }
     std::unique_ptr<ChirpSink> chirp;
     if (cfg.chirp_classads || !cfg.chirp_prom_path.empty()) {
         chirp = std::make_unique<ChirpSink>(
@@ -194,7 +174,7 @@ int RunEngine(const RunConfig& cfg) {
             chirp.reset();
         }
     }
-    if (sink || push || chirp) {
+    if (sink || chirp) {
         registry.SampleProc();
         cpu_at_start = SampleProcess().cpu_seconds;
     }
@@ -217,14 +197,9 @@ int RunEngine(const RunConfig& cfg) {
         const auto now = Clock::now();
         registry.SetInflight(live.load(std::memory_order_relaxed));
         const double wall = std::chrono::duration<double>(now - t0).count();
-        if (sink || push || chirp) registry.SampleProc();
+        if (sink || chirp) registry.SampleProc();
         auto snap = registry.Snapshot(wall);
         if (sink) sink->WriteSnapshot(snap);
-        if (push) {
-            if (!push->Push(snap)) {
-                XRDHOVER_LOG_ERR("warning: pushgateway push failed");
-            }
-        }
         if (chirp) chirp->Push(snap);
     };
 
@@ -249,7 +224,7 @@ int RunEngine(const RunConfig& cfg) {
     });
 
     // Sitename queries run on their own thread — never on XrdCl callbacks (deadlock)
-    // and never on the snapshot timer (would delay Pushgateway pushes).
+    // and never on the snapshot timer (would delay chirp puts).
     std::atomic<bool> stop_sites{false};
     std::thread site_thread;
     if (cfg.sitename_query || site_map_ptr != nullptr) {
@@ -420,7 +395,7 @@ int RunEngine(const RunConfig& cfg) {
     if (site_thread.joinable()) site_thread.join();
 
     const double elapsed = std::chrono::duration<double>(Clock::now() - t0).count();
-    if (sink || push || chirp) registry.SampleProc();
+    if (sink || chirp) registry.SampleProc();
     registry.SetInflight(live.load(std::memory_order_relaxed));
     fill_cms_sites();
     const MetricsSnapshot final_snap = registry.Snapshot(elapsed);
@@ -431,27 +406,6 @@ int RunEngine(const RunConfig& cfg) {
             sink->WriteResult(final_snap, cpu_at_start);
         } catch (const std::exception& e) {
             XRDHOVER_LOG_ERR("warning: results write failed: %s", e.what());
-        }
-    }
-    if (push) {
-        if (!push->Push(final_snap)) {
-            XRDHOVER_LOG_ERR("warning: final pushgateway push failed");
-        }
-        // Overwrite rate gauges with 0 so Grafana/Prometheus do not hold the last
-        // achieved rate after the process exits (lastNotNull / scrape lag).
-        MetricsSnapshot idle = final_snap;
-        idle.achieved_rate_bytes = 0.0;
-        idle.inflight_reads = 0;
-        idle.by_data_server.clear();
-        idle.by_cms_site.clear();
-        if (!push->Push(idle)) {
-            XRDHOVER_LOG_ERR("warning: idle (zero-rate) pushgateway push failed");
-        }
-        if (!cfg.pushgateway_keep) {
-            push->Finish(cfg.run_id, job_id);
-        } else {
-            XRDHOVER_LOG_ERR("pushgateway: keeping idle group job=%s src_dst=%s replica=%s",
-                             cfg.pushgateway_job.c_str(), cfg.run_id.c_str(), job_id.c_str());
         }
     }
     if (chirp) {
@@ -473,7 +427,6 @@ int RunEngine(const RunConfig& cfg) {
         std::printf("target:         %s\n", DescribeTargetRate(cfg).c_str());
     }
     if (sink) std::printf("results:        %s\n", sink->run_dir().c_str());
-    if (push) std::printf("pushgateway:    %s\n", cfg.pushgateway_url.c_str());
     if (chirp) std::printf("chirp:          classads=%s prom=%s\n",
                            cfg.chirp_classads ? "on" : "off",
                            cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.24)
 # Default for local builds; release builds pass -DXRDHOVER_VERSION=<tag> so the
 # binary matches the GitHub release / tarball name.
 if(NOT DEFINED XRDHOVER_VERSION)
-  set(XRDHOVER_VERSION "0.5.2")
+  set(XRDHOVER_VERSION "0.6.0")
 endif()
 
 project(xrdhover
@@ -22,7 +22,6 @@ endif()
 # Runtime: XRootD 6 client (libXrdCl.so.6). Grid jobs get that library from
 # CMSSW_20_1_0_pre2 (el9). The release binary itself must be built on el9.
 find_package(XRootD 6 REQUIRED COMPONENTS CLIENT)
-find_package(CURL REQUIRED)
 find_package(OpenSSL REQUIRED)
 
 include(FetchContent)
@@ -50,7 +49,6 @@ set(XRDHOVER_SOURCES
   src/metrics.cc
   src/file_sink.cc
   src/prom_encode.cc
-  src/pushgateway_sink.cc
   src/chirp_sink.cc
   src/soft_fault_log.cc
   src/workload_spec.cc
@@ -77,7 +75,6 @@ target_link_libraries(xrdhover PRIVATE
   XRootD::XrdCl
   CLI11::CLI11
   nlohmann_json::nlohmann_json
-  CURL::libcurl
   OpenSSL::Crypto)
 
 install(TARGETS xrdhover RUNTIME DESTINATION bin)
@@ -112,7 +109,6 @@ if(XRDHOVER_ENABLE_TESTS)
     tests/test_site_map.cc
     tests/test_sitename_resolver.cc
     tests/test_report_command.cc
-    tests/test_push_group.cc
     tests/stub_run_command.cc
     src/units.cc
     src/log.cc

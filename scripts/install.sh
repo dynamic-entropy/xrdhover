@@ -113,7 +113,6 @@ fi
 
 have_lib 'libXrdCl.so' || add_missing "library libXrdCl (XRootD client)" \
   "$(pkg_hint epel-release); $(pkg_hint xrootd-client)  # el9+: enable crb if the XRootD repo needs it"
-have_lib 'libcurl.so' || add_missing "library libcurl" "$(pkg_hint libcurl)"
 have_lib 'libcrypto.so' || add_missing "library libcrypto (OpenSSL)" "$(pkg_hint openssl-libs)"
 
 # Need write access to install destinations (usually root).
@@ -145,12 +144,12 @@ if [[ ${#MISSING[@]} -gt 0 ]]; then
   echo "On el9/el10:" >&2
   echo "  sudo dnf install -y epel-release curl tar coreutils" >&2
   echo "  sudo dnf config-manager --set-enabled crb   # if needed" >&2
-  echo "  sudo dnf install -y xrootd-client libcurl openssl-libs" >&2
+  echo "  sudo dnf install -y xrootd-client openssl-libs" >&2
   echo "  curl -fsSL https://github.com/${REPO}/releases/latest/download/install.sh | sudo bash" >&2
   exit 1
 fi
 
-echo "  ok: Linux/${host_arch}, curl, tar, libXrdCl, libcurl, libcrypto"
+echo "  ok: Linux/${host_arch}, curl, tar, libXrdCl, libcrypto"
 
 WORKDIR="$(mktemp -d "${TMPDIR%/}/xrdhover-install.XXXXXX")"
 cleanup() { rm -rf "$WORKDIR"; }
@@ -217,7 +216,7 @@ if have_cmd ldd; then
   if [[ -n "$unresolved" ]]; then
     echo "error: binary is missing shared libraries:" >&2
     printf '  - %s\n' $unresolved >&2
-    echo "  fix: install matching runtime packages (usually xrootd-client, libcurl, openssl-libs)" >&2
+    echo "  fix: install matching runtime packages (usually xrootd-client, openssl-libs)" >&2
     exit 1
   fi
 fi

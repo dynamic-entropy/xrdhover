@@ -20,7 +20,6 @@ RUN dnf -y install epel-release \
       make \
       git \
       openssl-devel \
-      libcurl-devel \
       xrootd-client-devel \
  && dnf clean all
 

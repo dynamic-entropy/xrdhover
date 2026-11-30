@@ -31,11 +31,6 @@
   "sinks": {
     "results_dir": "/var/lib/xrdhover/results",
     "snapshot_interval": "15s",
-    "write_results": true,
-    "pushgateway": {
-      "url": "",
-      "job": "xrdhover",
-      "keep": false
-    }
+    "write_results": true
   }
 }

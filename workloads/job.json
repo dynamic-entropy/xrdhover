@@ -30,11 +30,6 @@
     "results_dir": "results",
     "snapshot_interval": "15s",
     "job_id": "T2_CH_CERN__T1_DE_KIT",
-    "write_results": true,
-    "pushgateway": {
-      "url": "http://127.0.0.1:9091",
-      "job": "xrdhover",
-      "keep": false
-    }
+    "write_results": true
   }
 }

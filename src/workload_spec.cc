@@ -189,11 +189,6 @@ json WorkloadToCanonicalJson(const WorkloadSpec& wl) {
     json targets = json::array();
     for (const auto& t : wl.targets) targets.push_back(TargetToJson(t));
 
-    json push = json::object();
-    push["job"] = wl.sinks.pushgateway.job;
-    push["keep"] = wl.sinks.pushgateway.keep;
-    push["url"] = wl.sinks.pushgateway.url;
-
     json chirp = json::object();
     chirp["classads"] = wl.sinks.chirp.classads;
     chirp["prom_path"] = wl.sinks.chirp.prom_path;
@@ -201,7 +196,6 @@ json WorkloadToCanonicalJson(const WorkloadSpec& wl) {
     json sinks = json::object();
     sinks["chirp"] = chirp;
     sinks["job_id"] = wl.sinks.job_id;
-    sinks["pushgateway"] = push;
     sinks["results_dir"] = wl.sinks.results_dir;
     sinks["site_map"] = wl.sinks.site_map_input;
     sinks["snapshot_interval"] = wl.sinks.snapshot_interval_input;
@@ -338,7 +332,7 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
             const json& sinks = root["sinks"];
             RejectUnknown(r, sinks,
                           {"results_dir", "snapshot_interval", "job_id", "write_results",
-                           "pushgateway", "chirp", "site_map"},
+                           "chirp", "site_map"},
                           "sinks");
             OptionalString(r, sinks, "results_dir", "sinks.results_dir", wl.sinks.results_dir);
             if (OptionalString(r, sinks, "snapshot_interval", "sinks.snapshot_interval",
@@ -365,17 +359,6 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
                     } catch (const std::exception& e) {
                         AddIssue(r, "sinks.site_map", e.what());
                     }
-                }
-            }
-            if (sinks.contains("pushgateway")) {
-                if (!sinks["pushgateway"].is_object()) {
-                    AddIssue(r, "sinks.pushgateway", "must be an object");
-                } else {
-                    const json& pg = sinks["pushgateway"];
-                    RejectUnknown(r, pg, {"url", "job", "keep"}, "sinks.pushgateway");
-                    OptionalString(r, pg, "url", "sinks.pushgateway.url", wl.sinks.pushgateway.url);
-                    OptionalString(r, pg, "job", "sinks.pushgateway.job", wl.sinks.pushgateway.job);
-                    OptionalBool(r, pg, "keep", "sinks.pushgateway.keep", wl.sinks.pushgateway.keep);
                 }
             }
             if (sinks.contains("chirp")) {
@@ -586,9 +569,6 @@ RunConfig ToRunConfig(const WorkloadSpec& wl, const TargetSpec& target) {
     cfg.job_id = wl.sinks.job_id;
     cfg.write_results = wl.sinks.write_results;
     cfg.target = target.name;
-    cfg.pushgateway_url = wl.sinks.pushgateway.url;
-    cfg.pushgateway_job = wl.sinks.pushgateway.job;
-    cfg.pushgateway_keep = wl.sinks.pushgateway.keep;
     cfg.chirp_classads = wl.sinks.chirp.classads;
     cfg.chirp_prom_path = wl.sinks.chirp.prom_path;
     cfg.site_map_path = wl.sinks.site_map;

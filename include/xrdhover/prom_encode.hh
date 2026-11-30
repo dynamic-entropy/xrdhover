@@ -18,8 +18,8 @@ namespace xrdhover {
 //
 // Common labels: src_dst (workload run_id / SOURCE__DEST), job_id, host
 // (worker gethostname), target, endpoint, source, dest.
-// Pushgateway grouping is src_dst + replica (job_id).
-// replica is uniqueness only — see push_group.hh. Not a Grafana dimension.
+// job_id is unique per Condor job so N jobs on one link stay distinct
+// samples. Grafana sums it away; it is not a dashboard dimension.
 // Histograms use cumulative _bucket{le="..."} + _sum + _count.
 // Every metric name is prefixed with xrdhover_ (Prometheus application namespace).
 std::string EncodePrometheusText(const MetricsSnapshot& snap);

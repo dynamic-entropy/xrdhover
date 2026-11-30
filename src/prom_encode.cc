@@ -50,7 +50,7 @@ std::string CommonLabels(const MetricsSnapshot& s) {
 }
 
 // Prometheus: application metrics use a unique namespace prefix so they cannot
-// collide with process_*/go_* (or other jobs) in Pushgateway.
+// collide with process_*/go_* or node_exporter series in one scrape.
 constexpr char kMetricPrefix[] = "xrdhover_";
 
 void RequireMetricPrefix(const char* name) {

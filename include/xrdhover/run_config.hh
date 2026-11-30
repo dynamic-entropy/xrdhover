@@ -41,11 +41,6 @@ struct RunConfig {
     bool write_results = true;  // --no-results disables FileSink
     std::string target = "default";  // label; single-target CLI
 
-    // Pushgateway — empty disables push. Observability stack is external.
-    std::string pushgateway_url;
-    std::string pushgateway_job = "xrdhover";
-    bool pushgateway_keep = false;  // if true, skip DELETE on exit (debug / short smoke)
-
     // Chirp — condor_chirp ClassAd updates + .prom file transfer.
     bool chirp_classads = false;        // set_job_attr for control-loop scalars
     std::string chirp_prom_path;        // remote dir on AP for .prom files (empty = disabled)

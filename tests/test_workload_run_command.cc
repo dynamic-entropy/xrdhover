@@ -61,8 +61,7 @@ fs::path MakeWorkloadDir(bool multi_target = false) {
     "results_dir": "out-results",
     "snapshot_interval": "5s",
     "job_id": "job-x",
-    "write_results": true,
-    "pushgateway": {"url": "http://pg.example:9091", "job": "rg", "keep": true}
+    "write_results": true
   }
 })";
         } else {
@@ -90,8 +89,7 @@ fs::path MakeWorkloadDir(bool multi_target = false) {
     "results_dir": "out-results",
     "snapshot_interval": "5s",
     "job_id": "job-x",
-    "write_results": true,
-    "pushgateway": {"url": "http://pg.example:9091", "job": "rg", "keep": true}
+    "write_results": true
   }
 })";
         }
@@ -162,9 +160,6 @@ TEST(WorkloadRunCommand, SingleTargetMapsConfig) {
     EXPECT_DOUBLE_EQ(seen.snapshot_interval_s, 5.0);
     EXPECT_EQ(seen.job_id, "job-x");
     EXPECT_TRUE(seen.write_results);
-    EXPECT_EQ(seen.pushgateway_url, "http://pg.example:9091");
-    EXPECT_EQ(seen.pushgateway_job, "rg");
-    EXPECT_TRUE(seen.pushgateway_keep);
     EXPECT_FALSE(seen.dry_run);
     fs::remove_all(dir);
 }

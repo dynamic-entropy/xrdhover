@@ -127,14 +127,6 @@ int main(int argc, char** argv) {
     auto* snapshot_opt =
         run_cmd->add_option("--snapshot-interval", snapshot_str, "Metrics JSONL snapshot interval");
     auto* no_results_opt = run_cmd->add_flag("--no-results", no_results, "Disable FileSink output");
-    auto* pushgateway_opt = run_cmd->add_option(
-        "--pushgateway", run_cfg.pushgateway_url,
-        "Push metrics to Pushgateway base URL (e.g. https://xrdprom.cern.ch:2094)");
-    auto* pushgateway_job_opt =
-        run_cmd->add_option("--pushgateway-job", run_cfg.pushgateway_job,
-                            "Pushgateway job label (default xrdhover)");
-    auto* pushgateway_keep_opt = run_cmd->add_flag(
-        "--pushgateway-keep", run_cfg.pushgateway_keep, "Do not DELETE Pushgateway group on exit");
     auto* site_map_opt = run_cmd->add_option(
         "--site-map", run_cfg.site_map_path,
         "JSON host→site map (fallback if sitename query misses)");
@@ -189,7 +181,7 @@ int main(int argc, char** argv) {
             vector_fraction_opt,  max_bytes_opt,      session_timeout_opt,
             connection_window_opt, connection_retry_opt, request_timeout_opt, seed_opt,
             run_id_opt,           job_id_opt,           results_dir_opt,    snapshot_opt,
-            no_results_opt,       pushgateway_opt,      pushgateway_job_opt, pushgateway_keep_opt};
+            no_results_opt};
 
         if (!run_workload.empty()) {
             if (AnyCounted(legacy_config_opts)) {

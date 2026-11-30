@@ -252,9 +252,6 @@ TEST(WorkloadSpec, ToRunConfigMapsFields) {
     EXPECT_DOUBLE_EQ(cfg.snapshot_interval_s, r.resolved.sinks.snapshot_interval_s);
     EXPECT_EQ(cfg.job_id, r.resolved.sinks.job_id);
     EXPECT_EQ(cfg.write_results, r.resolved.sinks.write_results);
-    EXPECT_EQ(cfg.pushgateway_url, r.resolved.sinks.pushgateway.url);
-    EXPECT_EQ(cfg.pushgateway_job, r.resolved.sinks.pushgateway.job);
-    EXPECT_EQ(cfg.pushgateway_keep, r.resolved.sinks.pushgateway.keep);
     EXPECT_EQ(cfg.chirp_classads, r.resolved.sinks.chirp.classads);
     EXPECT_EQ(cfg.chirp_prom_path, r.resolved.sinks.chirp.prom_path);
 }
