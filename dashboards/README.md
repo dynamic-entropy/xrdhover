@@ -1,14 +1,15 @@
 # Grafana dashboards
 
-Importable JSON for ops Grafana (xrdmon / CMS). The observability stack is
-**not** shipped here — only dashboard definitions.
+Importable JSON. The observability stack is **not** shipped here — only
+dashboard definitions. The collector is the schedd node_exporter:
+[tckestrel monitoring](../../tckestrel/docs/monitoring.md).
 
 | File | Story |
 |---|---|
-| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp / Alloy** (`job=integrations/unix`): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, FileSessions **rate**. Freshness is `time() - last_over_time(xrdhover_push_time_seconds[2m]) < 120` joined on `job_id` |
+| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, FileSessions **rate**. Freshness is `time() - last_over_time(xrdhover_push_time_seconds[2m]) < 120` joined on `job_id`. The JSON still defaults `job` to `integrations/unix`; set it to the schedd scrape job. |
 | [`xrdhover-dc27-chirp-per-job.json`](xrdhover-dc27-chirp-per-job.json) | **Chirp, one series per job** (`job_id` = `SOURCE__DEST__proc`, `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op p50. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the `job_id` join. |
 
-tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`; same Alloy `job` as chirp).
+tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
 
 **Hard vs soft:** `xrdhover_errors_total` = failed sessions;
 `xrdhover_soft_faults_total` = XrdCl Error log lines (e.g. connection reset)
@@ -90,8 +91,8 @@ series does not draw through to now.
 ## Import
 
 1. Grafana → **Dashboards → New → Import** → upload `xrdhover-dc27-chirp.json` and `xrdhover-dc27-chirp-per-job.json`.
-2. Select the Prometheus datasource that receives the Alloy `remote_write` of chirp `.prom` files.
-3. Fleet dashboard: `job` is pinned to `integrations/unix`. Then `source`, `dest`, and `src_dst` (`SOURCE__DEST` link). Do **not** add `job_id`. Every timeseries `sum by (source, dest, src_dst)` (plus the panel key: class, kind, cms_site, result). Stats and the Total line `sum()` the same filter. Filter by source or dest alone, or both.
+2. Select the Prometheus datasource that scrapes the schedd `:9100`.
+3. Fleet dashboard: set `job` to that scrape. The file's default `integrations/unix` was the old Alloy label and is not in the `.prom` text. Then `source`, `dest`, and `src_dst` (`SOURCE__DEST` link). Do **not** add `job_id`. Every timeseries `sum by (source, dest, src_dst)` (plus the panel key: class, kind, cms_site, result). Stats and the Total line `sum()` the same filter. Filter by source or dest alone, or both.
 
 ## Generator side
 
@@ -100,9 +101,9 @@ series does not draw through to now.
 ./build/xrdhover run workloads/example.json --skip-auth-check
 ```
 
-Set `sinks.chirp.prom_path` to the Alloy textfile directory and
-`sinks.chirp.classads` to true. Grafana on xrdmon reads the chirp `.prom`
-files after Alloy `remote_write`.
+Set `sinks.chirp.prom_path` to the textfile directory and
+`sinks.chirp.classads` to true. node_exporter on the schedd serves those
+files on `:9100`.
 
 Soft-fault counting requires XrdCl Error logs (default / `XRD_LOGLEVEL=Info`).
 Site panels fill from live `query config sitename` (deferred off the I/O path;
@@ -119,5 +120,5 @@ Defaults that bound stuck peers: `session_timeout` 60s, `connection_window` 15,
 
 Local results only: `--snapshot-interval` / `sinks.snapshot_interval` **15s**.
 Chirp: **30s** (ClassAd updates and `condor_chirp put` share that clock;
-Alloy scrape stays 15s and repeats the last file). Ground truth:
+node_exporter repeats the last file until the next put). Ground truth:
 `results/<run_id>/result.json`.
