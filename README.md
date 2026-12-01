@@ -120,7 +120,7 @@ into Grafana. See [dashboards/README.md](dashboards/README.md).
 
 Requires CMake ≥ 3.24, C++17, **XRootD 6** client libraries, and OpenSSL.
 
-CI tests and publishes AlmaLinux 9 and 10 on `linux/amd64` and `linux/arm64`.
+CI tests and publishes AlmaLinux 9 and 10 on `linux/amd64`. aarch64 CI is paused until the XRootD stable repo publishes an aarch64 repodata.
 `linux-amd64` and `linux-aarch64` stay the el9 artifacts tckestrel fetches
 (`BUILD_OS` `el9-amd64` and `el9-aarch64`). el10 tarballs use the `-el10` suffix.
 

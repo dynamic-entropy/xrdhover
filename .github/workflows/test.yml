@@ -8,7 +8,7 @@ on:
 jobs:
   unit:
     # el9 is the tckestrel/CMS rhel9 contract. el10 is the newer glibc.
-    # Each OS is built on x86_64 and aarch64.
+    # aarch64 is paused: xrootd.web.cern.ch has no el9/el10 aarch64 repodata.
     strategy:
       fail-fast: false
       matrix:
@@ -19,12 +19,6 @@ jobs:
           - alma: 10
             arch: amd64
             runner: ubuntu-24.04
-          - alma: 9
-            arch: arm64
-            runner: ubuntu-24.04-arm
-          - alma: 10
-            arch: arm64
-            runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     container: almalinux:${{ matrix.alma }}
     steps:

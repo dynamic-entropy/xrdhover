@@ -10,8 +10,9 @@ permissions:
 
 jobs:
   package:
-    # el9 assets keep the names tckestrel fetches: linux-amd64, linux-aarch64.
-    # el10 assets use the -el10 suffix (linux-amd64-el10, linux-aarch64-el10).
+    # el9 assets keep the name tckestrel fetches: linux-amd64.
+    # el10 assets use the -el10 suffix (linux-amd64-el10).
+    # aarch64 is paused: xrootd.web.cern.ch has no el9/el10 aarch64 repodata.
     strategy:
       fail-fast: false
       matrix:
@@ -24,14 +25,6 @@ jobs:
             platform: linux/amd64
             runner: ubuntu-24.04
             cpu: amd64
-          - alma: "9"
-            platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            cpu: aarch64
-          - alma: "10"
-            platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            cpu: aarch64
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
