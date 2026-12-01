@@ -6,7 +6,7 @@ dashboard definitions. The collector is the schedd node_exporter:
 
 | File | Story |
 |---|---|
-| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, FileSessions **rate**. Freshness is `time() - last_over_time(xrdhover_push_time_seconds[2m]) < 120` joined on `job_id`. The JSON still defaults `job` to `integrations/unix`; set it to the schedd scrape job. |
+| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, FileSessions **rate**. Freshness is `time() - last_over_time(xrdhover_push_time_seconds[2m]) < 120` joined on `job_id`. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
 | [`xrdhover-dc27-chirp-per-job.json`](xrdhover-dc27-chirp-per-job.json) | **Chirp, one series per job** (`job_id` = `SOURCE__DEST__proc`, `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op p50. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the `job_id` join. |
 
 tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
@@ -92,7 +92,7 @@ series does not draw through to now.
 
 1. Grafana → **Dashboards → New → Import** → upload `xrdhover-dc27-chirp.json` and `xrdhover-dc27-chirp-per-job.json`.
 2. Select the Prometheus datasource that scrapes the schedd `:9100`.
-3. Fleet dashboard: set `job` to that scrape. The file's default `integrations/unix` was the old Alloy label and is not in the `.prom` text. Then `source`, `dest`, and `src_dst` (`SOURCE__DEST` link). Do **not** add `job_id`. Every timeseries `sum by (source, dest, src_dst)` (plus the panel key: class, kind, cms_site, result). Stats and the Total line `sum()` the same filter. Filter by source or dest alone, or both.
+3. Fleet dashboard: `job` defaults to `si`. That label is not in the `.prom` text; CMS monitoring adds it. Then `source`, `dest`, and `src_dst` (`SOURCE__DEST` link). Do **not** add `job_id`. Every timeseries `sum by (source, dest, src_dst)` (plus the panel key: class, kind, cms_site, result). Stats and the Total line `sum()` the same filter. Filter by source or dest alone, or both.
 
 ## Generator side
 

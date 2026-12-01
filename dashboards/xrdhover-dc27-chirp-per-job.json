@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "One series per xrdhover process on the chirp path (job=integrations/unix). job_id is SOURCE__DEST__proc. host is the worker gethostname(). The fleet dashboard sums these away. Freshness is the 120s push_time join on (job, src_dst, job_id, host).",
+  "description": "One series per xrdhover process on the chirp path (job=si). job_id is SOURCE__DEST__proc. host is the worker gethostname(). The fleet dashboard sums these away. Freshness is the 120s push_time join on (job, src_dst, job_id, host). CMS monitoring labels the vocms059 scrape job=si.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -201,7 +201,7 @@
         "type": "datasource"
       },
       {
-        "current": {"selected": true, "text": "integrations/unix", "value": "integrations/unix"},
+        "current": {"selected": true, "text": "si", "value": "si"},
         "datasource": {"type": "prometheus", "uid": "${datasource}"},
         "definition": "label_values(xrdhover_push_time_seconds, job)",
         "includeAll": false,
@@ -212,7 +212,7 @@
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,
-        "regex": "^integrations/unix$",
+        "regex": "^si$",
         "type": "query"
       },
       {
