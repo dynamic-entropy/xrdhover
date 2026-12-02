@@ -63,8 +63,10 @@ Field mapping, `run_id` / `job_id` rules, and `max_bytes` policy live in
 [tckestrel/docs/xrdhover.md](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/xrdhover.md).
 Schema is `schema_version: 1`. tckestrel writes `pattern.read_size` from
 `chunk_bytes` (one `Read()`, max 8 MB) and `pattern.max_bytes` from
-`max_bytes` (bytes from one file, default 32 MB). Do not use `"auto"`
-and do not set `max_bytes` to a PREMIX file size.
+`max_bytes_per_session` (bytes from one Open..Close, default 32 MB).
+`0` reads that open to EOF. After Close the same file may be opened
+again from byte 0. Do not use `"auto"` and do not set `max_bytes` to a
+PREMIX file size.
 
 A grid-shaped example is [workloads/job.json](workloads/job.json).
 

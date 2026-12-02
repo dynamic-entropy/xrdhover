@@ -8,6 +8,8 @@ Scheduler::Scheduler(const RunConfig& cfg) : cfg_(cfg), rng_(cfg.seed) {}
 
 WorkItem Scheduler::Next() {
     WorkItem item;
+    // Sample with replacement. Close does not retire a path: the next session
+    // may open the same file again and read another max_bytes from offset 0.
     const size_t idx = std::uniform_int_distribution<size_t>(0, cfg_.files.size() - 1)(rng_);
     const std::string& path = cfg_.files[idx];
 
