@@ -38,8 +38,7 @@ fs::path MakeWorkloadDir() {
     "endpoint": "root://localhost:10945/",
     "filelist": "files.txt",
     "target_rate": "80Mbps",
-    "max_inflight": 4,
-    "pattern": {"type": "sequential", "read_size": "1MiB", "max_bytes": "auto"}
+    "read_pattern": {"read_size": "1MiB", "max_session_bytes": "1MiB", "max_inflight": 4}
   }]
 })";
     }

@@ -9,7 +9,7 @@
       "endpoint": "root://localhost:10945/",
       "filelist": "files.txt",
       "target_rate": "not-a-rate",
-      "pattern": { "type": "sequential" }
+      "read_pattern": { "read_size": "1MiB", "max_session_bytes": "1MiB" }
     }
   ]
 }

@@ -4,6 +4,7 @@
 #include "xrdhover/file_session.hh"
 #include "xrdhover/run_config.hh"
 
+#include <cstddef>
 #include <cstdint>
 #include <random>
 #include <string>
@@ -26,7 +27,8 @@ class Scheduler {
    private:
     const RunConfig& cfg_;
     std::mt19937_64 rng_;
-    uint64_t seq_ = 0;
+    std::mt19937_64 offset_rng_;
+    size_t next_file_ = 0;
 };
 
 }  // namespace xrdhover

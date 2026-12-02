@@ -45,7 +45,7 @@ bool WriteSelfSignedPem(const fs::path& path, long not_before_offset_s, long lif
     X509_gmtime_adj(X509_get_notBefore(cert), not_before_offset_s);
     X509_gmtime_adj(X509_get_notAfter(cert), not_before_offset_s + lifetime_s);
     X509_set_pubkey(cert, pkey);
-    X509_NAME* name = X509_get_subject_name(cert);
+    X509_NAME* name = const_cast<X509_NAME*>(X509_get_subject_name(cert));
     X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
                                reinterpret_cast<const unsigned char*>("xrdhover-test"), -1, -1, 0);
     X509_set_issuer_name(cert, name);

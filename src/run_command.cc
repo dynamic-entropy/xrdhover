@@ -1,22 +1,17 @@
 #include "xrdhover/run_command.hh"
 
-#include "xrdhover/build_info.hh"
 #include "xrdhover/error_classifier.hh"
 #include "xrdhover/file_session.hh"
 #include "xrdhover/chirp_sink.hh"
-#include "xrdhover/file_sink.hh"
 #include "xrdhover/inflight.hh"
 #include "xrdhover/log.hh"
 #include "xrdhover/metrics.hh"
 #include "xrdhover/scheduler.hh"
-#include "xrdhover/site_map.hh"
 #include "xrdhover/sitename_resolver.hh"
 #include "xrdhover/soft_fault_log.hh"
 #include "xrdhover/token_bucket.hh"
 #include "xrdhover/units.hh"
 #include "xrdhover/xrdcl_env.hh"
-
-#include <XrdVersion.hh>
 
 #include <algorithm>
 #include <atomic>
@@ -29,10 +24,6 @@
 #include <mutex>
 #include <string>
 #include <thread>
-
-#ifndef XRDHOVER_VERSION
-#define XRDHOVER_VERSION "0.0.0"
-#endif
 
 namespace xrdhover {
 namespace {
@@ -72,13 +63,10 @@ void PrintDryRun(const RunConfig& cfg) {
                 cfg.session_timeout_s > 0 ? FormatDuration(cfg.session_timeout_s).c_str() : "off");
     std::printf("conn_window:    %d s (XrdCl)\n", cfg.connection_window_s);
     std::printf("seed:           %" PRIu64 "\n", cfg.seed);
-    std::printf("results_dir:    %s\n", cfg.write_results ? cfg.results_dir.c_str() : "(disabled)");
     std::printf("snapshot:       %s\n", FormatDuration(cfg.snapshot_interval_s).c_str());
     std::printf("chirp_classads: %s\n", cfg.chirp_classads ? "on" : "off");
     std::printf("chirp_prom:     %s\n",
                 cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());
-    std::printf("site_map:       %s\n",
-                cfg.site_map_path.empty() ? "(none)" : cfg.site_map_path.c_str());
     std::printf("sitename_query: %s\n", cfg.sitename_query ? "on" : "off");
     std::printf("dry_run:        true (no I/O)\n");
     if (!cfg.files.empty()) {
@@ -89,20 +77,6 @@ void PrintDryRun(const RunConfig& cfg) {
 int RunEngine(const RunConfig& cfg) {
     ApplyXrdClTimeouts(cfg.connection_window_s, cfg.connection_retry, cfg.request_timeout_s,
                        cfg.session_timeout_s);
-
-    SiteMap site_map;
-    const SiteMap* site_map_ptr = nullptr;
-    if (!cfg.site_map_path.empty()) {
-        try {
-            site_map = SiteMap::LoadFile(cfg.site_map_path);
-            site_map_ptr = &site_map;
-            XRDHOVER_LOG_ERR("site_map: loaded %zu entries from %s", site_map.size(),
-                         cfg.site_map_path.c_str());
-        } catch (const std::exception& e) {
-            XRDHOVER_LOG_ERR("error: %s", e.what());
-            return 2;
-        }
-    }
 
     SitenameResolver sitename_resolver;
     if (cfg.sitename_query) {
@@ -127,9 +101,8 @@ int RunEngine(const RunConfig& cfg) {
     auto fill_cms_sites = [&] {
         const auto missing = registry.DataServersMissingSite();
         for (const auto& ds : missing) {
-            std::string site;
-            if (cfg.sitename_query) site = sitename_resolver.Resolve(ds);
-            if (site.empty() && site_map_ptr != nullptr) site = site_map_ptr->Lookup(ds);
+            if (!cfg.sitename_query) continue;
+            const std::string site = sitename_resolver.Resolve(ds);
             if (!site.empty()) registry.SetCmsSite(ds, site);
         }
     };
@@ -138,28 +111,6 @@ int RunEngine(const RunConfig& cfg) {
         ~SoftFaultGuard() { SoftFaultLogOut::TearDown(); }
     } soft_fault_guard;
 
-    std::unique_ptr<FileSink> sink;
-    double cpu_at_start = 0.0;
-    if (cfg.write_results) {
-        RunInfoMeta meta;
-        meta.version = XRDHOVER_VERSION;
-        meta.arch = BuildArch();
-        meta.xrdcl_version = XrdVERSION;
-        meta.seed = cfg.seed;
-        meta.pattern = PatternTypeName(cfg.pattern);
-        meta.schema_version = cfg.schema_version;
-        meta.auth_mode = cfg.auth_mode;
-        meta.workload_hash = cfg.workload_hash;
-        meta.workload_resolved_json = cfg.workload_resolved_json;
-        sink = std::make_unique<FileSink>(cfg.results_dir, cfg.run_id, std::move(meta));
-        try {
-            sink->Start();
-        } catch (const std::exception& e) {
-            XRDHOVER_LOG_ERR("error: %s", e.what());
-            return 2;
-        }
-        XRDHOVER_LOG_ERR("results: %s", sink->run_dir().c_str());
-    }
     std::unique_ptr<ChirpSink> chirp;
     if (cfg.chirp_classads || !cfg.chirp_prom_path.empty()) {
         chirp = std::make_unique<ChirpSink>(
@@ -174,10 +125,7 @@ int RunEngine(const RunConfig& cfg) {
             chirp.reset();
         }
     }
-    if (sink || chirp) {
-        registry.SampleProc();
-        cpu_at_start = SampleProcess().cpu_seconds;
-    }
+    if (chirp) registry.SampleProc();
 
     std::atomic<uint64_t> live{0};
     std::atomic<uint64_t> fail_count{0};
@@ -197,9 +145,8 @@ int RunEngine(const RunConfig& cfg) {
         const auto now = Clock::now();
         registry.SetInflight(live.load(std::memory_order_relaxed));
         const double wall = std::chrono::duration<double>(now - t0).count();
-        if (sink || chirp) registry.SampleProc();
+        if (chirp) registry.SampleProc();
         auto snap = registry.Snapshot(wall);
-        if (sink) sink->WriteSnapshot(snap);
         if (chirp) chirp->Push(snap);
     };
 
@@ -227,7 +174,7 @@ int RunEngine(const RunConfig& cfg) {
     // and never on the snapshot timer (would delay chirp puts).
     std::atomic<bool> stop_sites{false};
     std::thread site_thread;
-    if (cfg.sitename_query || site_map_ptr != nullptr) {
+    if (cfg.sitename_query) {
         site_thread = std::thread([&] {
             while (!stop_sites.load(std::memory_order_acquire)) {
                 fill_cms_sites();
@@ -395,19 +342,11 @@ int RunEngine(const RunConfig& cfg) {
     if (site_thread.joinable()) site_thread.join();
 
     const double elapsed = std::chrono::duration<double>(Clock::now() - t0).count();
-    if (sink || chirp) registry.SampleProc();
+    if (chirp) registry.SampleProc();
     registry.SetInflight(live.load(std::memory_order_relaxed));
     fill_cms_sites();
     const MetricsSnapshot final_snap = registry.Snapshot(elapsed);
 
-    if (sink) {
-        try {
-            sink->WriteSnapshot(final_snap);
-            sink->WriteResult(final_snap, cpu_at_start);
-        } catch (const std::exception& e) {
-            XRDHOVER_LOG_ERR("warning: results write failed: %s", e.what());
-        }
-    }
     if (chirp) {
         chirp->Finish(final_snap);
     }
@@ -426,7 +365,6 @@ int RunEngine(const RunConfig& cfg) {
     if (cfg.target_rate_bytes_per_s) {
         std::printf("target:         %s\n", DescribeTargetRate(cfg).c_str());
     }
-    if (sink) std::printf("results:        %s\n", sink->run_dir().c_str());
     if (chirp) std::printf("chirp:          classads=%s prom=%s\n",
                            cfg.chirp_classads ? "on" : "off",
                            cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());
@@ -466,14 +404,11 @@ int RunEngine(const RunConfig& cfg) {
         unmapped_fail += kv.second.sessions_fail;
     }
     if (unmapped_servers > 0) {
-        std::printf("unmapped:       %zu data_server(s) bytes=%s ok=%" PRIu64 " fail=%" PRIu64
-                    " (detail: result.json by_data_server)\n",
+        std::printf("unmapped:       %zu data_server(s) bytes=%s ok=%" PRIu64 " fail=%" PRIu64 "\n",
                     unmapped_servers, FormatBytes(unmapped_bytes).c_str(), unmapped_ok,
                     unmapped_fail);
-        if (cfg.site_map_path.empty() && !cfg.sitename_query) {
-            std::printf("hint:          enable sitename query (default) or --site-map for by_cms_site\n");
-        } else if (cfg.site_map_path.empty()) {
-            std::printf("hint:          some servers omit sitename; optional --site-map for overrides\n");
+        if (!cfg.sitename_query) {
+            std::printf("hint:          enable sitename query (default) for by_cms_site\n");
         }
     }
 

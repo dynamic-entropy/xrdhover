@@ -39,16 +39,14 @@ fs::path MakeWorkloadDir(bool multi_target = false) {
       "endpoint": "root://localhost:10945/",
       "filelist": "files.txt",
       "target_rate": "80Mbps",
-      "max_inflight": 4,
-      "pattern": {"type": "sequential", "read_size": "1MiB", "max_bytes": "auto"}
+      "read_pattern": {"read_size": "1MiB", "max_session_bytes": "1MiB", "max_inflight": 4}
     },
     {
       "name": "t1",
       "endpoint": "root://localhost:10946/",
       "filelist": "files.txt",
       "target_rate": "160Mbps",
-      "max_inflight": 8,
-      "pattern": {"type": "random"}
+      "read_pattern": {"read_size": "1MiB", "max_session_bytes": "4MiB", "max_inflight": 8}
     }
   ],
   "client_tuning": {
@@ -57,11 +55,10 @@ fs::path MakeWorkloadDir(bool multi_target = false) {
     "connection_retry": 3,
     "request_timeout": 50
   },
-  "sinks": {
-    "results_dir": "out-results",
-    "snapshot_interval": "5s",
+  "metrics": {
+    "interval": "5s",
     "job_id": "job-x",
-    "write_results": true
+    "prom_path": "/prom"
   }
 })";
         } else {
@@ -76,8 +73,7 @@ fs::path MakeWorkloadDir(bool multi_target = false) {
     "endpoint": "root://localhost:10945/",
     "filelist": "files.txt",
     "target_rate": "80Mbps",
-    "max_inflight": 4,
-    "pattern": {"type": "sequential", "read_size": "1MiB", "max_bytes": "auto"}
+    "read_pattern": {"read_size": "1MiB", "max_session_bytes": "1MiB", "max_inflight": 4}
   }],
   "client_tuning": {
     "session_timeout": "45s",
@@ -85,11 +81,10 @@ fs::path MakeWorkloadDir(bool multi_target = false) {
     "connection_retry": 3,
     "request_timeout": 50
   },
-  "sinks": {
-    "results_dir": "out-results",
-    "snapshot_interval": "5s",
+  "metrics": {
+    "interval": "5s",
     "job_id": "job-x",
-    "write_results": true
+    "prom_path": "/prom"
   }
 })";
         }
@@ -150,16 +145,19 @@ TEST(WorkloadRunCommand, SingleTargetMapsConfig) {
     EXPECT_EQ(seen.max_inflight, 4u);
     EXPECT_EQ(seen.target_rate_bytes_per_s, 10000000u);
     EXPECT_EQ(seen.seed, 7u);
-    EXPECT_TRUE(seen.max_bytes_auto);
+    EXPECT_FALSE(seen.max_bytes_auto);
+    EXPECT_EQ(seen.max_bytes, 1ull << 20);
+    EXPECT_EQ(seen.pattern, xrdhover::PatternType::Random);
     EXPECT_EQ(seen.files.size(), 2u);
     EXPECT_DOUBLE_EQ(seen.session_timeout_s, 45.0);
     EXPECT_EQ(seen.connection_window_s, 12);
     EXPECT_EQ(seen.connection_retry, 3);
     EXPECT_EQ(seen.request_timeout_s, 50);
-    EXPECT_EQ(seen.results_dir, "out-results");
     EXPECT_DOUBLE_EQ(seen.snapshot_interval_s, 5.0);
     EXPECT_EQ(seen.job_id, "job-x");
-    EXPECT_TRUE(seen.write_results);
+    EXPECT_FALSE(seen.write_results);
+    EXPECT_TRUE(seen.chirp_classads);
+    EXPECT_EQ(seen.chirp_prom_path, "/prom");
     EXPECT_FALSE(seen.dry_run);
     fs::remove_all(dir);
 }

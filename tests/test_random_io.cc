@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <set>
 
+using xrdhover::PlanSessionWindow;
 using xrdhover::SampleRandomReadOffset;
 
 TEST(RandomIo, OffsetZeroWhenLenCoversFile) {
@@ -43,4 +44,25 @@ TEST(RandomIo, NotContiguousAscendingRun) {
     }
     EXPECT_LT(ascending_by_chunk, kOps / 4);
     EXPECT_GT(unique.size(), static_cast<size_t>(kOps / 2));
+}
+
+TEST(RandomIo, ShortFileReadsFromZeroThroughEof) {
+    std::mt19937_64 rng(1);
+    const auto short_file = PlanSessionWindow(rng, 100, 4096);
+    EXPECT_EQ(short_file.offset, 0u);
+    EXPECT_EQ(short_file.bytes, 100u);
+    const auto empty = PlanSessionWindow(rng, 0, 4096);
+    EXPECT_EQ(empty.offset, 0u);
+    EXPECT_EQ(empty.bytes, 0u);
+}
+
+TEST(RandomIo, OneWindowStaysInsideFile) {
+    std::mt19937_64 rng(42);
+    constexpr uint64_t kFile = 1ull << 30;
+    constexpr uint64_t kWindow = 8ull << 20;
+    for (int i = 0; i < 100; ++i) {
+        const auto w = PlanSessionWindow(rng, kFile, kWindow);
+        EXPECT_EQ(w.bytes, kWindow);
+        EXPECT_LE(w.offset + w.bytes, kFile);
+    }
 }

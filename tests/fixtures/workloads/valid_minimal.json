@@ -12,12 +12,16 @@
       "endpoint": "root://localhost:10945/",
       "filelist": "files.txt",
       "target_rate": "80Mbps",
-      "pattern": {
-        "type": "sequential",
+      "read_pattern": {
         "read_size": "1MiB",
-        "max_bytes": "auto"
-      },
-      "max_inflight": 4
+        "max_session_bytes": "1MiB",
+        "max_inflight": 4
+      }
     }
-  ]
+  ],
+  "metrics": {
+    "job_id": "job-1",
+    "interval": "30s",
+    "prom_path": "/tmp/prom"
+  }
 }

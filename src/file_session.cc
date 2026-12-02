@@ -445,18 +445,14 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
         uint64_t start = opts_.offset;
         uint64_t budget = file_size_;
 
-        if (opts_.max_bytes > 0) budget = std::min(budget, opts_.max_bytes);
-
         if (opts_.random_offset) {
-            // Per-op random I/O: budget is the session byte cap; offsets are
-            // sampled independently in IssueNext (not a random-start walk).
+            // One jump for this open, then the forward read path.
             rng_ = std::mt19937_64(opts_.offset_seed);
-            remaining_ = budget;
-            next_offset_ = 0;
-            budget_set_ = true;
-            IssueNext();
-            ReleaseIfIdle(lock);
-            return;
+            const SessionWindow window = PlanSessionWindow(rng_, file_size_, opts_.max_bytes);
+            start = window.offset;
+            budget = window.bytes;
+        } else if (opts_.max_bytes > 0) {
+            budget = std::min(budget, opts_.max_bytes);
         }
 
         if (start >= file_size_) {
@@ -499,37 +495,20 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
             XrdCl::ChunkList chunks;
             char* buf = buffer_.data();
             uint64_t left = remaining_;
-            uint64_t requested = 0;
-            if (opts_.random_offset) {
-                for (uint16_t i = 0; i < opts_.vector_chunks && left > 0; ++i) {
-                    const uint32_t len =
-                        static_cast<uint32_t>(std::min<uint64_t>(opts_.chunk_size, left));
-                    const uint64_t off = SampleRandomReadOffset(rng_, file_size_, len);
-                    chunks.emplace_back(off, len, buf);
-                    buf += len;
-                    left -= len;
-                    requested += len;
-                }
-            } else {
-                uint64_t off = next_offset_;
-                for (uint16_t i = 0; i < opts_.vector_chunks && left > 0; ++i) {
-                    const uint32_t len =
-                        static_cast<uint32_t>(std::min<uint64_t>(opts_.chunk_size, left));
-                    chunks.emplace_back(off, len, buf);
-                    buf += len;
-                    off += len;
-                    left -= len;
-                }
-                requested = next_offset_ == off ? 0 : off - next_offset_;
+            uint64_t off = next_offset_;
+            for (uint16_t i = 0; i < opts_.vector_chunks && left > 0; ++i) {
+                const uint32_t len =
+                    static_cast<uint32_t>(std::min<uint64_t>(opts_.chunk_size, left));
+                chunks.emplace_back(off, len, buf);
+                buf += len;
+                off += len;
+                left -= len;
             }
+            const uint64_t requested = next_offset_ == off ? 0 : off - next_offset_;
             requested_ = requested;
             s = file_.VectorRead(chunks, nullptr, &read_handler_);
         } else {
             requested_ = static_cast<uint32_t>(std::min<uint64_t>(opts_.chunk_size, remaining_));
-            if (opts_.random_offset) {
-                next_offset_ = SampleRandomReadOffset(rng_, file_size_,
-                                                       static_cast<uint32_t>(requested_));
-            }
             s = file_.Read(next_offset_, static_cast<uint32_t>(requested_), buffer_.data(),
                            &read_handler_);
         }
@@ -591,9 +570,7 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
         delete resp;
 
         bytes_read_ += got;
-        if (!opts_.random_offset) {
-            next_offset_ += got;
-        }
+        next_offset_ += got;
         remaining_ = got < requested_ ? 0 : remaining_ - got;
         if (got < requested_) RefundBytes(requested_ - got);
         if (pacing_.on_read_op) pacing_.on_read_op(lat / 1000.0);

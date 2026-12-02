@@ -1,6 +1,5 @@
 #include "xrdhover/workload_spec.hh"
 
-#include "xrdhover/site_map.hh"
 #include "xrdhover/units.hh"
 
 #include <openssl/evp.h>
@@ -84,41 +83,6 @@ bool OptionalInt(ValidateResult& r, const json& parent, const char* key, const s
     return true;
 }
 
-bool OptionalBool(ValidateResult& r, const json& parent, const char* key, const std::string& path,
-                  bool& out) {
-    if (!parent.contains(key)) return true;
-    if (!parent[key].is_boolean()) {
-        AddIssue(r, path, "must be a boolean");
-        return false;
-    }
-    out = parent[key].get<bool>();
-    return true;
-}
-
-bool OptionalDouble(ValidateResult& r, const json& parent, const char* key, const std::string& path,
-                    double& out, double min_v, double max_v) {
-    if (!parent.contains(key)) return true;
-    if (!parent[key].is_number()) {
-        AddIssue(r, path, "must be a number");
-        return false;
-    }
-    const double v = parent[key].get<double>();
-    if (v < min_v || v > max_v) {
-        AddIssue(r, path, "out of range");
-        return false;
-    }
-    out = v;
-    return true;
-}
-
-PatternType ParsePatternType(ValidateResult& r, const std::string& s, const std::string& path) {
-    if (s == "sequential") return PatternType::Sequential;
-    if (s == "random") return PatternType::Random;
-    if (s == "vector") return PatternType::Vector;
-    if (s == "mixed") return PatternType::Mixed;
-    AddIssue(r, path, "must be sequential|random|vector|mixed");
-    return PatternType::Sequential;
-}
 
 std::string ParentDir(const std::string& path) {
     fs::path p(path);
@@ -156,16 +120,13 @@ std::string Sha256Hex(const std::string& data) {
     return out;
 }
 
-json PatternToJson(const PatternSpec& p) {
+json ReadPatternToJson(const ReadPatternSpec& p) {
     json j = json::object();
-    j["max_bytes"] = p.max_bytes_input;
-    j["max_bytes_auto"] = p.max_bytes_auto;
-    j["max_bytes_resolved"] = p.max_bytes;
+    j["max_inflight"] = p.max_inflight;
+    j["max_session_bytes"] = p.max_session_bytes_input;
+    j["max_session_bytes_resolved"] = p.max_session_bytes;
     j["read_size"] = p.read_size_input;
     j["read_size_bytes"] = p.chunk_size;
-    j["type"] = PatternTypeName(p.type);
-    j["vector_chunks"] = p.vector_chunks;
-    j["vector_fraction"] = p.vector_fraction;
     return j;
 }
 
@@ -178,10 +139,9 @@ json TargetToJson(const TargetSpec& t) {
     j["filelist"] = t.filelist_input;
     j["files"] = t.files;
     j["name"] = t.name;
-    j["pattern"] = PatternToJson(t.pattern);
+    j["read_pattern"] = ReadPatternToJson(t.read_pattern);
     j["target_rate"] = t.target_rate_input;
     j["target_rate_bytes_per_s"] = t.target_rate_bytes_per_s;
-    j["max_inflight"] = t.max_inflight;
     return j;
 }
 
@@ -189,18 +149,11 @@ json WorkloadToCanonicalJson(const WorkloadSpec& wl) {
     json targets = json::array();
     for (const auto& t : wl.targets) targets.push_back(TargetToJson(t));
 
-    json chirp = json::object();
-    chirp["classads"] = wl.sinks.chirp.classads;
-    chirp["prom_path"] = wl.sinks.chirp.prom_path;
-
-    json sinks = json::object();
-    sinks["chirp"] = chirp;
-    sinks["job_id"] = wl.sinks.job_id;
-    sinks["results_dir"] = wl.sinks.results_dir;
-    sinks["site_map"] = wl.sinks.site_map_input;
-    sinks["snapshot_interval"] = wl.sinks.snapshot_interval_input;
-    sinks["snapshot_interval_s"] = wl.sinks.snapshot_interval_s;
-    sinks["write_results"] = wl.sinks.write_results;
+    json metrics = json::object();
+    metrics["interval"] = wl.metrics.interval_input;
+    metrics["interval_s"] = wl.metrics.interval_s;
+    metrics["job_id"] = wl.metrics.job_id;
+    metrics["prom_path"] = wl.metrics.prom_path;
 
     json tuning = json::object();
     tuning["connection_retry"] = wl.client_tuning.connection_retry;
@@ -218,9 +171,9 @@ json WorkloadToCanonicalJson(const WorkloadSpec& wl) {
     j["duration"] = wl.duration_input;
     j["duration_s"] = wl.duration_s;
     j["run_id"] = wl.run_id;
+    j["metrics"] = metrics;
     j["schema_version"] = wl.schema_version;
     j["seed"] = wl.seed;
-    j["sinks"] = sinks;
     j["targets"] = targets;
     return j;
 }
@@ -237,7 +190,8 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
     }
 
     static const std::set<std::string> top_allowed = {
-        "schema_version", "run_id", "duration", "seed", "auth", "targets", "client_tuning", "sinks"};
+        "schema_version", "run_id", "duration", "seed", "auth", "targets", "client_tuning",
+        "metrics"};
     RejectUnknown(r, root, top_allowed, "");
 
     // schema_version
@@ -324,55 +278,27 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
         }
     }
 
-    // sinks (optional)
-    if (root.contains("sinks")) {
-        if (!root["sinks"].is_object()) {
-            AddIssue(r, "sinks", "must be an object");
+    // metrics (optional). prom_path enables ClassAd chirps; there is no classads field.
+    if (root.contains("metrics")) {
+        if (!root["metrics"].is_object()) {
+            AddIssue(r, "metrics", "must be an object");
         } else {
-            const json& sinks = root["sinks"];
-            RejectUnknown(r, sinks,
-                          {"results_dir", "snapshot_interval", "job_id", "write_results",
-                           "chirp", "site_map"},
-                          "sinks");
-            OptionalString(r, sinks, "results_dir", "sinks.results_dir", wl.sinks.results_dir);
-            if (OptionalString(r, sinks, "snapshot_interval", "sinks.snapshot_interval",
-                               wl.sinks.snapshot_interval_input)) {
-                if (sinks.contains("snapshot_interval")) {
+            const json& metrics = root["metrics"];
+            RejectUnknown(r, metrics, {"job_id", "interval", "prom_path"}, "metrics");
+            OptionalString(r, metrics, "job_id", "metrics.job_id", wl.metrics.job_id);
+            if (OptionalString(r, metrics, "interval", "metrics.interval", wl.metrics.interval_input)) {
+                if (metrics.contains("interval")) {
                     try {
-                        wl.sinks.snapshot_interval_s =
-                            ParseDurationString(wl.sinks.snapshot_interval_input);
-                        if (wl.sinks.snapshot_interval_s <= 0.0) {
-                            AddIssue(r, "sinks.snapshot_interval", "must be > 0");
+                        wl.metrics.interval_s = ParseDurationString(wl.metrics.interval_input);
+                        if (wl.metrics.interval_s <= 0.0) {
+                            AddIssue(r, "metrics.interval", "must be > 0");
                         }
                     } catch (const std::exception& e) {
-                        AddIssue(r, "sinks.snapshot_interval", e.what());
+                        AddIssue(r, "metrics.interval", e.what());
                     }
                 }
             }
-            OptionalString(r, sinks, "job_id", "sinks.job_id", wl.sinks.job_id);
-            OptionalBool(r, sinks, "write_results", "sinks.write_results", wl.sinks.write_results);
-            if (OptionalString(r, sinks, "site_map", "sinks.site_map", wl.sinks.site_map_input)) {
-                if (!wl.sinks.site_map_input.empty()) {
-                    wl.sinks.site_map = ResolveRelative(workload_dir, wl.sinks.site_map_input);
-                    try {
-                        (void)SiteMap::LoadFile(wl.sinks.site_map);
-                    } catch (const std::exception& e) {
-                        AddIssue(r, "sinks.site_map", e.what());
-                    }
-                }
-            }
-            if (sinks.contains("chirp")) {
-                if (!sinks["chirp"].is_object()) {
-                    AddIssue(r, "sinks.chirp", "must be an object");
-                } else {
-                    const json& ch = sinks["chirp"];
-                    RejectUnknown(r, ch, {"classads", "prom_path"}, "sinks.chirp");
-                    OptionalBool(r, ch, "classads", "sinks.chirp.classads",
-                                 wl.sinks.chirp.classads);
-                    OptionalString(r, ch, "prom_path", "sinks.chirp.prom_path",
-                                   wl.sinks.chirp.prom_path);
-                }
-            }
+            OptionalString(r, metrics, "prom_path", "metrics.prom_path", wl.metrics.prom_path);
         }
     }
 
@@ -395,8 +321,7 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
                 continue;
             }
             RejectUnknown(r, tj,
-                          {"name", "endpoint", "filelist", "target_rate", "max_inflight", "pattern"},
-                          base);
+                          {"name", "endpoint", "filelist", "target_rate", "read_pattern"}, base);
 
             if (!RequireString(r, tj, "name", base + ".name", t.name) || t.name.empty()) {
                 if (tj.contains("name") && tj["name"].is_string() && t.name.empty()) {
@@ -427,7 +352,7 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
                 } else {
                     t.target_rate_input = tj["target_rate"].get<std::string>();
                     try {
-                        // "" / "uncapped" / "0" / "0Mbps" → uncapped (0).
+                        // "0" (and the historical zero tokens) means no token bucket.
                         t.target_rate_bytes_per_s = ParseTargetRateString(t.target_rate_input);
                     } catch (const std::exception& e) {
                         AddIssue(r, base + ".target_rate", e.what());
@@ -435,80 +360,62 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
                 }
             }
 
-            if (tj.contains("max_inflight")) {
-                if (!tj["max_inflight"].is_number_integer() ||
-                    tj["max_inflight"].get<json::number_integer_t>() < 1 ||
-                    tj["max_inflight"].get<json::number_integer_t>() > 100000) {
-                    AddIssue(r, base + ".max_inflight", "must be an integer in [1, 100000]");
-                } else {
-                    t.max_inflight = static_cast<uint32_t>(tj["max_inflight"].get<uint64_t>());
-                }
-            }
-
-            if (!tj.contains("pattern")) {
-                AddIssue(r, base + ".pattern", "required field missing");
-            } else if (!tj["pattern"].is_object()) {
-                AddIssue(r, base + ".pattern", "must be an object");
+            if (!tj.contains("read_pattern")) {
+                AddIssue(r, base + ".read_pattern", "required field missing");
+            } else if (!tj["read_pattern"].is_object()) {
+                AddIssue(r, base + ".read_pattern", "must be an object");
             } else {
-                const json& pj = tj["pattern"];
-                RejectUnknown(r, pj,
-                              {"type", "read_size", "vector_fraction",
-                               "vector_chunks", "max_bytes"},
-                              base + ".pattern");
-                std::string type_s;
-                if (RequireString(r, pj, "type", base + ".pattern.type", type_s)) {
-                    t.pattern.type = ParsePatternType(r, type_s, base + ".pattern.type");
-                }
-                if (OptionalString(r, pj, "read_size", base + ".pattern.read_size",
-                                   t.pattern.read_size_input)) {
+                const json& pj = tj["read_pattern"];
+                const std::string pbase = base + ".read_pattern";
+                RejectUnknown(r, pj, {"read_size", "max_session_bytes", "max_inflight"}, pbase);
+                if (OptionalString(r, pj, "read_size", pbase + ".read_size",
+                                   t.read_pattern.read_size_input)) {
                     if (pj.contains("read_size")) {
                         try {
-                            const uint64_t sz = ParseSizeString(t.pattern.read_size_input);
+                            const uint64_t sz = ParseSizeString(t.read_pattern.read_size_input);
                             if (sz == 0 || sz > 0xffffffffu) {
-                                AddIssue(r, base + ".pattern.read_size", "out of range");
+                                AddIssue(r, pbase + ".read_size", "out of range");
                             } else {
-                                t.pattern.chunk_size = static_cast<uint32_t>(sz);
+                                t.read_pattern.chunk_size = static_cast<uint32_t>(sz);
                             }
                         } catch (const std::exception& e) {
-                            AddIssue(r, base + ".pattern.read_size", e.what());
+                            AddIssue(r, pbase + ".read_size", e.what());
                         }
                     }
                 }
-                OptionalDouble(r, pj, "vector_fraction", base + ".pattern.vector_fraction",
-                               t.pattern.vector_fraction, 0.0, 1.0);
-                if (pj.contains("vector_chunks")) {
-                    if (!pj["vector_chunks"].is_number_integer() ||
-                        pj["vector_chunks"].get<json::number_integer_t>() < 1 ||
-                        pj["vector_chunks"].get<json::number_integer_t>() > 65535) {
-                        AddIssue(r, base + ".pattern.vector_chunks",
-                                 "must be an integer in [1, 65535]");
+                if (!pj.contains("max_session_bytes")) {
+                    t.read_pattern.max_session_bytes = t.read_pattern.chunk_size;
+                    t.read_pattern.max_session_bytes_input = t.read_pattern.read_size_input;
+                } else if (!pj["max_session_bytes"].is_string()) {
+                    AddIssue(r, pbase + ".max_session_bytes", "must be a string");
+                } else {
+                    t.read_pattern.max_session_bytes_input =
+                        pj["max_session_bytes"].get<std::string>();
+                    if (t.read_pattern.max_session_bytes_input == "auto" ||
+                        t.read_pattern.max_session_bytes_input == "0") {
+                        AddIssue(r, pbase + ".max_session_bytes",
+                                 "must be a size >= 1 byte; \"0\" and \"auto\" are rejected");
                     } else {
-                        t.pattern.vector_chunks =
-                            static_cast<uint16_t>(pj["vector_chunks"].get<uint64_t>());
-                    }
-                }
-                if (pj.contains("max_bytes")) {
-                    if (!pj["max_bytes"].is_string()) {
-                        AddIssue(r, base + ".pattern.max_bytes", "must be a string");
-                    } else {
-                        t.pattern.max_bytes_input = pj["max_bytes"].get<std::string>();
-                        if (t.pattern.max_bytes_input == "auto") {
-                            t.pattern.max_bytes_auto = true;
-                            t.pattern.max_bytes = 0;
-                        } else {
-                            t.pattern.max_bytes_auto = false;
-                            try {
-                                t.pattern.max_bytes = ParseSizeString(t.pattern.max_bytes_input);
-                            } catch (const std::exception& e) {
-                                AddIssue(r, base + ".pattern.max_bytes", e.what());
+                        try {
+                            t.read_pattern.max_session_bytes =
+                                ParseSizeString(t.read_pattern.max_session_bytes_input);
+                            if (t.read_pattern.max_session_bytes < 1) {
+                                AddIssue(r, pbase + ".max_session_bytes", "must be >= 1 byte");
                             }
+                        } catch (const std::exception& e) {
+                            AddIssue(r, pbase + ".max_session_bytes", e.what());
                         }
                     }
                 }
-                if (t.target_rate_bytes_per_s == 0 && t.pattern.max_bytes_auto) {
-                    AddIssue(r, base + ".pattern.max_bytes",
-                             "uncapped target_rate cannot use max_bytes auto; "
-                             "use 0 to read each file to EOF, or an explicit SIZE");
+                if (pj.contains("max_inflight")) {
+                    if (!pj["max_inflight"].is_number_integer() ||
+                        pj["max_inflight"].get<json::number_integer_t>() < 1 ||
+                        pj["max_inflight"].get<json::number_integer_t>() > 100000) {
+                        AddIssue(r, pbase + ".max_inflight", "must be an integer in [1, 100000]");
+                    } else {
+                        t.read_pattern.max_inflight =
+                            static_cast<uint32_t>(pj["max_inflight"].get<uint64_t>());
+                    }
                 }
             }
 
@@ -552,26 +459,24 @@ RunConfig ToRunConfig(const WorkloadSpec& wl, const TargetSpec& target) {
     cfg.filelist_path = target.filelist;
     cfg.target_rate_bytes_per_s = target.target_rate_bytes_per_s;
     cfg.target_rate_input = target.target_rate_input;
-    cfg.max_inflight = target.max_inflight;
-    cfg.pattern = target.pattern.type;
-    cfg.chunk_size = target.pattern.chunk_size;
-    cfg.vector_chunks = target.pattern.vector_chunks;
-    cfg.vector_fraction = target.pattern.vector_fraction;
-    cfg.max_bytes = target.pattern.max_bytes;
-    cfg.max_bytes_auto = target.pattern.max_bytes_auto;
+    cfg.max_inflight = target.read_pattern.max_inflight;
+    // One random window per open, then contiguous read_size chunks.
+    cfg.pattern = PatternType::Random;
+    cfg.chunk_size = target.read_pattern.chunk_size;
+    cfg.vector_chunks = 0;
+    cfg.max_bytes = target.read_pattern.max_session_bytes;
+    cfg.max_bytes_auto = false;
     cfg.seed = wl.seed;
     cfg.session_timeout_s = wl.client_tuning.session_timeout_s;
     cfg.connection_window_s = wl.client_tuning.connection_window_s;
     cfg.connection_retry = wl.client_tuning.connection_retry;
     cfg.request_timeout_s = wl.client_tuning.request_timeout_s;
-    cfg.results_dir = wl.sinks.results_dir;
-    cfg.snapshot_interval_s = wl.sinks.snapshot_interval_s;
-    cfg.job_id = wl.sinks.job_id;
-    cfg.write_results = wl.sinks.write_results;
+    cfg.snapshot_interval_s = wl.metrics.interval_s;
+    cfg.job_id = wl.metrics.job_id;
+    cfg.write_results = false;
     cfg.target = target.name;
-    cfg.chirp_classads = wl.sinks.chirp.classads;
-    cfg.chirp_prom_path = wl.sinks.chirp.prom_path;
-    cfg.site_map_path = wl.sinks.site_map;
+    cfg.chirp_classads = !wl.metrics.prom_path.empty();
+    cfg.chirp_prom_path = wl.metrics.prom_path;
     cfg.schema_version = wl.schema_version;
     cfg.auth_mode = wl.auth.mode;
     return cfg;

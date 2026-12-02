@@ -112,11 +112,12 @@ TEST(WorkloadSpec, ValidUncapped) {
                                                      r.issues.front().message);
     ASSERT_EQ(r.resolved.targets.size(), 1u);
     EXPECT_EQ(r.resolved.targets[0].target_rate_bytes_per_s, 0u);
-    EXPECT_EQ(r.resolved.targets[0].pattern.max_bytes, 16ull << 20);
-    EXPECT_FALSE(r.resolved.targets[0].pattern.max_bytes_auto);
+    EXPECT_EQ(r.resolved.targets[0].read_pattern.max_session_bytes, 16ull << 20);
     const auto cfg = ToRunConfig(r.resolved, r.resolved.targets[0]);
     EXPECT_EQ(cfg.target_rate_bytes_per_s, 0u);
     EXPECT_EQ(cfg.max_bytes, 16ull << 20);
+    EXPECT_FALSE(cfg.max_bytes_auto);
+    EXPECT_FALSE(cfg.chirp_classads);
 }
 
 TEST(WorkloadSpec, UncappedRateTokens) {
@@ -131,8 +132,7 @@ TEST(WorkloadSpec, UncappedRateTokens) {
             "endpoint": "root://localhost:10945/",
             "filelist": "files.txt",
             "target_rate": "PLACEHOLDER",
-            "max_inflight": 4,
-            "pattern": {"type": "sequential", "read_size": "1MiB", "max_bytes": "8MiB"}
+            "read_pattern": {"read_size": "1MiB", "max_session_bytes": "8MiB", "max_inflight": 4}
           }]
         })");
         j["targets"][0]["target_rate"] = rate;
@@ -143,31 +143,55 @@ TEST(WorkloadSpec, UncappedRateTokens) {
     }
 }
 
-TEST(WorkloadSpec, UncappedZeroMaxBytesReadsToEof) {
-    json j = json::parse(R"({
-      "schema_version": 1,
-      "run_id": "x",
-      "duration": "30s",
-      "auth": {"mode": "x509"},
-      "targets": [{
-        "name": "t0",
-        "endpoint": "root://localhost:10945/",
-        "filelist": "files.txt",
-        "target_rate": "uncapped",
-        "max_inflight": 4,
-        "pattern": {"type": "sequential", "read_size": "1MiB", "max_bytes": "0"}
-      }]
-    })");
-    const auto r = ValidateWorkloadJson(j, FixtureDir().string());
-    ASSERT_TRUE(r.ok) << (r.issues.empty() ? "" : r.issues.front().message);
-    EXPECT_EQ(r.resolved.targets[0].pattern.max_bytes, 0u);
-    EXPECT_FALSE(r.resolved.targets[0].pattern.max_bytes_auto);
+TEST(WorkloadSpec, RejectsZeroAndAutoMaxSessionBytes) {
+    for (const char* cap : {"0", "auto"}) {
+        json j = json::parse(R"({
+          "schema_version": 1,
+          "run_id": "x",
+          "duration": "30s",
+          "auth": {"mode": "x509"},
+          "targets": [{
+            "name": "t0",
+            "endpoint": "root://localhost:10945/",
+            "filelist": "files.txt",
+            "target_rate": "80Mbps",
+            "read_pattern": {"read_size": "1MiB", "max_session_bytes": "PLACEHOLDER", "max_inflight": 4}
+          }]
+        })");
+        j["targets"][0]["read_pattern"]["max_session_bytes"] = cap;
+        const auto r = ValidateWorkloadJson(j, FixtureDir().string());
+        EXPECT_FALSE(r.ok) << cap;
+        EXPECT_TRUE(HasField(r, "targets[0].read_pattern.max_session_bytes")) << cap;
+    }
 }
 
 TEST(WorkloadSpec, UncappedRejectsAutoMaxBytes) {
     const auto r = ValidateWorkloadFile((FixtureDir() / "bad_uncapped_auto.json").string());
     EXPECT_FALSE(r.ok);
-    EXPECT_TRUE(HasField(r, "targets[0].pattern.max_bytes"));
+    EXPECT_TRUE(HasField(r, "targets[0].read_pattern.max_session_bytes"));
+}
+
+TEST(WorkloadSpec, RejectsOldFieldNames) {
+    json j = json::parse(R"({
+      "schema_version": 1,
+      "run_id": "x",
+      "duration": "30s",
+      "auth": {"mode": "x509"},
+      "sinks": {"site_map": "map.json", "chirp": {"classads": true}},
+      "targets": [{
+        "name": "t0",
+        "endpoint": "root://localhost:10945/",
+        "filelist": "files.txt",
+        "target_rate": "80Mbps",
+        "max_inflight": 4,
+        "pattern": {"type": "sequential", "max_bytes": "auto"}
+      }]
+    })");
+    const auto r = ValidateWorkloadJson(j, FixtureDir().string());
+    EXPECT_FALSE(r.ok);
+    EXPECT_TRUE(HasField(r, "sinks"));
+    EXPECT_TRUE(HasField(r, "targets[0].pattern"));
+    EXPECT_TRUE(HasField(r, "targets[0].max_inflight"));
 }
 
 TEST(WorkloadSpec, MissingFilelist) {
@@ -200,17 +224,15 @@ TEST(WorkloadSpec, MaxInflightOutOfRange) {
         "name": "t0",
         "endpoint": "root://localhost:10945/",
         "filelist": "files.txt",
-        "max_inflight": 0,
-        "pattern": {"type": "sequential"}
+        "read_pattern": {"read_size": "1MiB", "max_session_bytes": "1MiB", "max_inflight": 0}
       }]
     })");
     const auto r = ValidateWorkloadJson(j, FixtureDir().string());
     EXPECT_FALSE(r.ok);
-    EXPECT_TRUE(HasField(r, "targets[0].max_inflight"));
+    EXPECT_TRUE(HasField(r, "targets[0].read_pattern.max_inflight"));
 }
 
 TEST(WorkloadSpec, RejectsUnknownFileFractionKey) {
-    // file_fraction removed — unknown keys under pattern must fail validation.
     json j = json::parse(R"({
       "schema_version": 1,
       "run_id": "x",
@@ -221,13 +243,12 @@ TEST(WorkloadSpec, RejectsUnknownFileFractionKey) {
         "endpoint": "root://localhost:10945/",
         "filelist": "files.txt",
         "target_rate": "80Mbps",
-        "max_inflight": 4,
-        "pattern": {"type": "sequential", "file_fraction": 0.5}
+        "read_pattern": {"read_size": "1MiB", "max_session_bytes": "1MiB", "file_fraction": 0.5}
       }]
     })");
     const auto r = ValidateWorkloadJson(j, FixtureDir().string());
     EXPECT_FALSE(r.ok);
-    EXPECT_TRUE(HasField(r, "targets[0].pattern.file_fraction"));
+    EXPECT_TRUE(HasField(r, "targets[0].read_pattern.file_fraction"));
 }
 
 TEST(WorkloadSpec, ToRunConfigMapsFields) {
@@ -241,19 +262,21 @@ TEST(WorkloadSpec, ToRunConfigMapsFields) {
     EXPECT_EQ(cfg.max_inflight, 4u);
     EXPECT_EQ(cfg.target_rate_bytes_per_s, 10000000u);
     EXPECT_EQ(cfg.seed, 42u);
-    EXPECT_TRUE(cfg.max_bytes_auto);
+    EXPECT_FALSE(cfg.max_bytes_auto);
+    EXPECT_EQ(cfg.max_bytes, 1ull << 20);
+    EXPECT_EQ(cfg.pattern, xrdhover::PatternType::Random);
     EXPECT_FALSE(cfg.files.empty());
     EXPECT_FALSE(cfg.filelist_path.empty());
     EXPECT_DOUBLE_EQ(cfg.session_timeout_s, r.resolved.client_tuning.session_timeout_s);
     EXPECT_EQ(cfg.connection_window_s, r.resolved.client_tuning.connection_window_s);
     EXPECT_EQ(cfg.connection_retry, r.resolved.client_tuning.connection_retry);
     EXPECT_EQ(cfg.request_timeout_s, r.resolved.client_tuning.request_timeout_s);
-    EXPECT_EQ(cfg.results_dir, r.resolved.sinks.results_dir);
-    EXPECT_DOUBLE_EQ(cfg.snapshot_interval_s, r.resolved.sinks.snapshot_interval_s);
-    EXPECT_EQ(cfg.job_id, r.resolved.sinks.job_id);
-    EXPECT_EQ(cfg.write_results, r.resolved.sinks.write_results);
-    EXPECT_EQ(cfg.chirp_classads, r.resolved.sinks.chirp.classads);
-    EXPECT_EQ(cfg.chirp_prom_path, r.resolved.sinks.chirp.prom_path);
+    EXPECT_FALSE(cfg.write_results);
+    EXPECT_TRUE(cfg.site_map_path.empty());
+    EXPECT_DOUBLE_EQ(cfg.snapshot_interval_s, 30.0);
+    EXPECT_EQ(cfg.job_id, "job-1");
+    EXPECT_TRUE(cfg.chirp_classads);
+    EXPECT_EQ(cfg.chirp_prom_path, "/tmp/prom");
 }
 
 struct InvalidCase {
@@ -280,7 +303,7 @@ INSTANTIATE_TEST_SUITE_P(
                       InvalidCase{"auth", "bad_auth_mode.json", "auth.mode"},
                       InvalidCase{"rate", "bad_rate.json", "targets[0].target_rate"},
                       InvalidCase{"uncapped_auto", "bad_uncapped_auto.json",
-                                  "targets[0].pattern.max_bytes"},
+                                  "targets[0].read_pattern.max_session_bytes"},
                       InvalidCase{"filelist", "bad_missing_filelist.json", "targets[0].filelist"}),
     [](const ::testing::TestParamInfo<InvalidCase>& info) {
         return std::string(info.param.name);

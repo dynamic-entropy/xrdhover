@@ -8,7 +8,7 @@
       "name": "t0",
       "endpoint": "http://localhost:10945/",
       "filelist": "files.txt",
-      "pattern": { "type": "sequential" }
+      "read_pattern": { "read_size": "1MiB", "max_session_bytes": "1MiB" }
     }
   ]
 }

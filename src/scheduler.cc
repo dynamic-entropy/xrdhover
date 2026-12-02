@@ -4,13 +4,14 @@
 
 namespace xrdhover {
 
-Scheduler::Scheduler(const RunConfig& cfg) : cfg_(cfg), rng_(cfg.seed) {}
+Scheduler::Scheduler(const RunConfig& cfg)
+    : cfg_(cfg), rng_(cfg.seed), offset_rng_(cfg.seed) {}
 
 WorkItem Scheduler::Next() {
     WorkItem item;
-    // Sample with replacement. Close does not retire a path: the next session
-    // may open the same file again and read another max_bytes from offset 0.
-    const size_t idx = std::uniform_int_distribution<size_t>(0, cfg_.files.size() - 1)(rng_);
+    // files.txt in order, wrapping. The seed is not a file sampler.
+    const size_t idx = next_file_ % cfg_.files.size();
+    ++next_file_;
     const std::string& path = cfg_.files[idx];
 
     item.session.url = JoinUrl(cfg_.endpoint, path);
@@ -18,7 +19,8 @@ WorkItem Scheduler::Next() {
     item.session.max_bytes = cfg_.max_bytes;
     item.session.offset = 0;
     item.session.random_offset = false;
-    item.session.offset_seed = cfg_.seed ^ (++seq_ * 0x9e3779b97f4a7c15ULL);
+    // One draw per open. The session uses this seed for a single window start.
+    item.session.offset_seed = offset_rng_();
     item.session.wall_timeout_s = cfg_.session_timeout_s;
 
     bool use_vector = false;

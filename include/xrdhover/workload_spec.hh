@@ -15,15 +15,12 @@ struct AuthSpec {
     std::string mode = "x509";
 };
 
-struct PatternSpec {
-    PatternType type = PatternType::Sequential;
+struct ReadPatternSpec {
     std::string read_size_input = "1MiB";
     uint32_t chunk_size = 1 << 20;
-    double vector_fraction = 0.4;
-    uint16_t vector_chunks = 8;
-    std::string max_bytes_input = "auto";
-    uint64_t max_bytes = 0;
-    bool max_bytes_auto = true;
+    std::string max_session_bytes_input = "1MiB";
+    uint64_t max_session_bytes = 1 << 20;
+    uint32_t max_inflight = 16;
 };
 
 struct TargetSpec {
@@ -32,10 +29,9 @@ struct TargetSpec {
     std::string filelist;             // resolved path used for LoadFileList
     std::string filelist_input;       // original JSON string
     std::vector<std::string> files;
-    std::string target_rate_input;    // empty = uncapped
+    std::string target_rate_input;    // "0" = uncapped
     uint64_t target_rate_bytes_per_s = 0;
-    uint32_t max_inflight = 16;
-    PatternSpec pattern;
+    ReadPatternSpec read_pattern;
 };
 
 struct ClientTuningSpec {
@@ -46,20 +42,12 @@ struct ClientTuningSpec {
     int request_timeout_s = 60;
 };
 
-struct ChirpSpec {
-    bool classads = false;
-    std::string prom_path;    // remote dir on AP for .prom files (empty = disabled)
-};
-
-struct SinkSpec {
-    std::string results_dir = "results";
-    std::string snapshot_interval_input = "15s";
-    double snapshot_interval_s = 15.0;
+// A non-empty prom_path turns ClassAd chirps on. There is no classads field.
+struct MetricsSpec {
     std::string job_id;
-    bool write_results = true;
-    ChirpSpec chirp;
-    std::string site_map;        // resolved path (empty = none)
-    std::string site_map_input;  // original JSON string
+    std::string interval_input = "30s";
+    double interval_s = 30.0;
+    std::string prom_path;
 };
 
 struct WorkloadSpec {
@@ -71,7 +59,7 @@ struct WorkloadSpec {
     AuthSpec auth;
     std::vector<TargetSpec> targets;
     ClientTuningSpec client_tuning;
-    SinkSpec sinks;
+    MetricsSpec metrics;
 };
 
 struct ValidationIssue {

@@ -59,14 +59,14 @@ Preflight on the schedd (no XRootD I/O):
 xrdhover validate job.json
 ```
 
-Field mapping, `run_id` / `job_id` rules, and `max_bytes` policy live in
+Field mapping, `run_id` / `job_id` rules, and the read window live in
 [tckestrel/docs/xrdhover.md](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/xrdhover.md).
-Schema is `schema_version: 1`. tckestrel writes `pattern.read_size` from
-`chunk_bytes` (one `Read()`, max 8 MB) and `pattern.max_bytes` from
-`max_bytes_per_session` (bytes from one Open..Close, default 32 MB).
-`0` reads that open to EOF. After Close the same file may be opened
-again from byte 0. Do not use `"auto"` and do not set `max_bytes` to a
-PREMIX file size.
+Schema is `schema_version: 1`. A target has `read_pattern`
+(`read_size`, `max_session_bytes`, `max_inflight`) and the workload has
+`metrics` (`job_id`, `interval`, `prom_path`). `read_size` is one
+`Read()`. `max_session_bytes` is one Open..Close, read contiguously
+from one random offset. `0` and `"auto"` are rejected. `target_rate`
+`"0"` skips the token bucket. The scheduler walks `files.txt` in order.
 
 A grid-shaped example is [workloads/job.json](workloads/job.json).
 

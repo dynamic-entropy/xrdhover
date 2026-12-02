@@ -73,7 +73,6 @@ int main(int argc, char** argv) {
     std::string filelist_path;
     std::string snapshot_str = "15s";
     std::string session_timeout_str = "60s";
-    bool no_results = false;
     std::string run_workload;
     std::string run_target;
     bool run_skip_auth = false;
@@ -122,14 +121,8 @@ int main(int argc, char** argv) {
     auto* run_id_opt = run_cmd->add_option("--run-id", run_cfg.run_id, "Run identifier");
     auto* job_id_opt =
         run_cmd->add_option("--job-id", run_cfg.job_id, "Job/instance label (default: hostname)");
-    auto* results_dir_opt = run_cmd->add_option("--results-dir", run_cfg.results_dir,
-                                                "Directory for metrics.jsonl + result.json");
     auto* snapshot_opt =
-        run_cmd->add_option("--snapshot-interval", snapshot_str, "Metrics JSONL snapshot interval");
-    auto* no_results_opt = run_cmd->add_flag("--no-results", no_results, "Disable FileSink output");
-    auto* site_map_opt = run_cmd->add_option(
-        "--site-map", run_cfg.site_map_path,
-        "JSON host→site map (fallback if sitename query misses)");
+        run_cmd->add_option("--snapshot-interval", snapshot_str, "Chirp push interval");
     bool no_sitename_query = false;
     run_cmd->add_flag("--no-sitename-query", no_sitename_query,
                       "Disable XrdCl query config sitename per DataServer");
@@ -139,7 +132,6 @@ int main(int argc, char** argv) {
     auto* run_skip_auth_opt = run_cmd->add_flag(
         "--skip-auth-check", run_skip_auth, "Workload mode: skip x509 proxy preflight (local only)");
     (void)run_workload_opt;
-    (void)site_map_opt;
 
     auto* validate_cmd = app.add_subcommand("validate", "Validate a workload JSON (no XRootD I/O)");
     std::string workload;
@@ -180,8 +172,7 @@ int main(int argc, char** argv) {
             max_inflight_opt,          pattern_opt,          chunk_opt,          vector_chunks_opt,
             vector_fraction_opt,  max_bytes_opt,      session_timeout_opt,
             connection_window_opt, connection_retry_opt, request_timeout_opt, seed_opt,
-            run_id_opt,           job_id_opt,           results_dir_opt,    snapshot_opt,
-            no_results_opt};
+            run_id_opt,           job_id_opt,           snapshot_opt};
 
         if (!run_workload.empty()) {
             if (AnyCounted(legacy_config_opts)) {
@@ -195,7 +186,6 @@ int main(int argc, char** argv) {
             wl_opts.target = run_target;
             wl_opts.dry_run = run_cfg.dry_run;
             wl_opts.skip_auth_check = run_skip_auth;
-            wl_opts.site_map_path = run_cfg.site_map_path;
             wl_opts.sitename_query = run_cfg.sitename_query;
             return xrdhover::RunWorkloadCommand(wl_opts);
         }
@@ -229,7 +219,7 @@ int main(int argc, char** argv) {
             run_cfg.files = xrdhover::LoadFileList(filelist_path);
             run_cfg.snapshot_interval_s = xrdhover::ParseDurationString(snapshot_str);
             run_cfg.session_timeout_s = xrdhover::ParseDurationString(session_timeout_str);
-            run_cfg.write_results = !no_results;
+            run_cfg.write_results = false;
         } catch (const std::exception& e) {
             XRDHOVER_LOG_ERR("error: %s", e.what());
             return 2;
