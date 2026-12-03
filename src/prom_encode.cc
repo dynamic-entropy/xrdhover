@@ -211,6 +211,39 @@ std::string EncodePrometheusText(const MetricsSnapshot& snap) {
         }
     }
 
+    // One pinned root:// gateway still redirects each Open onto a disk node.
+    // These series are the fan-out. They are not folded into the link totals
+    // or the ClassAd scalars (those stay one number per job).
+    if (!snap.by_data_server.empty()) {
+        AppendHelpType(o, "xrdhover_server_bytes_total",
+                       "Bytes read from one DataServer behind the gateway", "counter");
+        AppendHelpType(o, "xrdhover_server_achieved_rate_bytes",
+                       "Cumulative bytes/wall for this DataServer "
+                       "(same definition as xrdhover_achieved_rate_bytes)",
+                       "gauge");
+        AppendHelpType(o, "xrdhover_server_sessions_total",
+                       "Completed FileSessions on this DataServer (not TCP connections)",
+                       "counter");
+        for (const auto& kv : snap.by_data_server) {
+            const EndpointStats& ep = kv.second;
+            const std::string site = ep.cms_site.empty() ? kUnmappedCmsSite : ep.cms_site;
+            const std::string DL = L + ",data_server=\"" + EscapeLabel(ep.data_server) +
+                                   "\",cms_site=\"" + EscapeLabel(site) + "\"";
+            const double server_rate =
+                snap.wall_s > 0.0 ? static_cast<double>(ep.bytes_read) / snap.wall_s : 0.0;
+            o << "xrdhover_server_bytes_total{" << DL << "} " << ep.bytes_read << '\n';
+            {
+                char buf[64];
+                std::snprintf(buf, sizeof(buf), "%.9g", server_rate);
+                o << "xrdhover_server_achieved_rate_bytes{" << DL << "} " << buf << '\n';
+            }
+            o << "xrdhover_server_sessions_total{" << DL << ",result=\"ok\"} " << ep.sessions_ok
+              << '\n';
+            o << "xrdhover_server_sessions_total{" << DL << ",result=\"fail\"} " << ep.sessions_fail
+              << '\n';
+        }
+    }
+
     return o.str();
 }
 

@@ -976,6 +976,70 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
+      "description": "Where a single root:// gateway fanned out. bits/s = Prom bytes/wall \u00d7 8. Stack of data_server \u2248 the link total. cms_site=unmapped means sitename was missing. These series are not ClassAd scalars.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisLabel": "bit/s",
+            "axisSoftMin": 0,
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            }
+          },
+          "unit": "bps"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 45
+      },
+      "id": 15,
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "last"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(sum by (data_server, cms_site, source, dest, src_dst) (last_over_time(xrdhover_server_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))) * 8",
+          "legendFormat": "{{src_dst}} {{data_server}} {{cms_site}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Achieved rate by data server",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Completed FileSessions (Open\u2192\u2026\u2192Close) per second on the link \u2014 not live inflight, not TCP connections. rate() over 2m.",
       "fieldConfig": {
         "defaults": {
@@ -997,7 +1061,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 45
+        "y": 53
       },
       "id": 13,
       "options": {
@@ -1055,7 +1119,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 45
+        "y": 53
       },
       "id": 14,
       "options": {

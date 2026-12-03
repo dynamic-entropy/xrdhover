@@ -11,10 +11,13 @@ namespace xrdhover {
 //
 // The live view is a *link* (src_dst = SOURCE__DEST):
 //   Layer 1 — link: bytes, sessions, achieved/target rate, inflight,
-//             max_inflight, errors, histograms.
+//             max_inflight, errors, histograms. ClassAds carry these scalars.
 //   Layer 2 — cms_site attribution: site_bytes, site_sessions,
 //             site_achieved_rate. Unmapped disks use cms_site="unmapped".
-// Disk hosts stay in result.json.
+//   Layer 3 — data_server fan-out: server_bytes, server_sessions,
+//             server_achieved_rate. One root:// gateway opens on many disk
+//             nodes; each node is its own series. Summing layer 3 equals
+//             layer 1. Do not add these into the ClassAd scalars.
 //
 // Common labels: src_dst (workload run_id / SOURCE__DEST), job_id, host
 // (worker gethostname), target, endpoint, source, dest.
