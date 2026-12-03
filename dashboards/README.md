@@ -6,7 +6,7 @@ dashboard definitions. The collector is the schedd node_exporter:
 
 | File | Story |
 |---|---|
-| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, FileSessions **rate**. Freshness is `time() - last_over_time(xrdhover_push_time_seconds[2m]) < 120` joined on `job_id`. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
+| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, data-server fan-out, FileSessions **rate**. Freshness is `time() - last_over_time(xrdhover_push_time_seconds[2m]) < 120` joined on `job_id`. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
 | [`xrdhover-dc27-chirp-per-job.json`](xrdhover-dc27-chirp-per-job.json) | **Chirp, one series per job** (`job_id` = `SOURCE__DEST__proc`, `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op p50. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the `job_id` join. |
 
 tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
@@ -18,14 +18,17 @@ even when the session still completes.
 ## What Prometheus is for
 
 The live view is a **link** (`src_dst` = `SOURCE__DEST`): hold rate, inflight,
-errors, latency. CMS sitename is the only extra dimension — “did this Open
-land at the source site?” Disk hosts (`st-096-…:1095`) stay in `result.json`
-(`by_data_server`). They are not Prometheus series.
+errors, latency. One `root://` gateway still fans out onto disk nodes.
+CMS sitename and that disk host are both in the chirp `.prom` file.
+ClassAds stay the link totals (`ChirpXrdhoverBytesTotal` and the other
+scalars). Summing `xrdhover_server_bytes_total` equals
+`xrdhover_bytes_read_total`; do not add the two.
 
 | Layer | Metrics | Labels beyond the link |
 |---|---|---|
-| Link | `xrdhover_bytes_read_total`, `xrdhover_sessions_total`, `xrdhover_achieved_rate_bytes`, `xrdhover_target_rate_bytes`, `xrdhover_inflight_reads`, `xrdhover_max_inflight`, errors, histograms | none |
+| Link | `xrdhover_bytes_read_total`, `xrdhover_sessions_total`, `xrdhover_achieved_rate_bytes`, `xrdhover_target_rate_bytes`, `xrdhover_inflight_reads`, `xrdhover_max_inflight`, errors, histograms | none (these are the ClassAd scalars) |
 | CMS site | `xrdhover_site_bytes_total`, `xrdhover_site_sessions_total`, `xrdhover_site_achieved_rate_bytes` | `cms_site` (`unmapped` when sitename is missing) |
+| Data server | `xrdhover_server_bytes_total`, `xrdhover_server_sessions_total`, `xrdhover_server_achieved_rate_bytes` | `data_server`, `cms_site` |
 
 The Inflight panel is live `xrdhover_inflight_reads` vs configured
 `xrdhover_max_inflight`. Legend last and max cover the selected window.
@@ -123,5 +126,5 @@ Defaults that bound stuck peers: `session_timeout` 60s, `connection_window` 15,
 
 Local results only: `--snapshot-interval` / `sinks.snapshot_interval` **15s**.
 Chirp: **30s** (ClassAd updates and `condor_chirp put` share that clock;
-node_exporter repeats the last file until the next put). Ground truth:
-`results/<run_id>/result.json`.
+node_exporter repeats the last file until the next put). The `.prom` file
+is the live record, including one series per DataServer.

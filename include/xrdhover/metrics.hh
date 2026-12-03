@@ -95,8 +95,8 @@ struct MetricsSnapshot {
     std::map<std::string, uint64_t> errors_by_class;
     std::map<std::string, uint64_t> soft_faults_by_kind;
 
-    // Disk-level detail for result.json / CLI. Not exported to Prometheus
-    // (cardinality; the live view is the link + cms_site).
+    // Per disk host the gateway redirected to. Exported as xrdhover_server_*
+    // in the chirp .prom file. ClassAds stay the link totals.
     std::map<std::string, EndpointStats> by_data_server;
     std::map<std::string, SiteStats> by_cms_site;
 

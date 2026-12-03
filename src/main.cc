@@ -11,7 +11,6 @@
 #include "xrdhover/log.hh"
 #include "xrdhover/probe_command.hh"
 #include "xrdhover/read_command.hh"
-#include "xrdhover/report_command.hh"
 #include "xrdhover/run_command.hh"
 #include "xrdhover/run_config.hh"
 #include "xrdhover/units.hh"
@@ -152,14 +151,6 @@ int main(int argc, char** argv) {
     probe_cmd->add_flag("--skip-auth-check", probe_opts.skip_auth_check,
                        "Skip x509 proxy preflight (local GSI-less rehearsal)");
 
-    xrdhover::ReportOptions report_opts;
-    auto* report_cmd = app.add_subcommand("report", "Summarize FileSink result.json");
-    report_cmd->add_option("path", report_opts.path,
-                           "Run directory, result.json, or results root (with --run-id)");
-    report_cmd->add_option("--results-dir", report_opts.results_dir,
-                           "FileSink root (use with --run-id)");
-    report_cmd->add_option("--run-id", report_opts.run_id, "Run id under results root");
-    report_cmd->add_flag("--json", report_opts.json, "JSON report on stdout");
     auto* version_cmd = app.add_subcommand("version", "Version info");
 
     CLI11_PARSE(app, argc, argv);
@@ -262,7 +253,6 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (probe_cmd->parsed()) return xrdhover::RunProbeCommand(probe_opts);
-    if (report_cmd->parsed()) return xrdhover::RunReportCommand(report_opts);
     if (version_cmd->parsed()) {
         std::printf("xrdhover %s (%s, XrdCl %s)\n", XRDHOVER_VERSION, xrdhover::BuildArch(),
                     XrdVERSION);

@@ -380,7 +380,7 @@ int RunEngine(const RunConfig& cfg) {
         }
     }
 
-    // Console summary is by CMS site. Per-DataServer detail stays in result.json.
+    // Console summary is by CMS site. Per-DataServer series go out in the chirp .prom file.
     if (!final_snap.by_cms_site.empty()) {
         std::printf("by_cms_site:\n");
         for (const auto& kv : final_snap.by_cms_site) {

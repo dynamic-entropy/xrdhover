@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.24)
 # Default for local builds; release builds pass -DXRDHOVER_VERSION=<tag> so the
 # binary matches the GitHub release / tarball name.
 if(NOT DEFINED XRDHOVER_VERSION)
-  set(XRDHOVER_VERSION "0.6.1")
+  set(XRDHOVER_VERSION "0.7.0")
 endif()
 
 project(xrdhover
@@ -54,7 +54,6 @@ set(XRDHOVER_SOURCES
   src/workload_spec.cc
   src/auth_check.cc
   src/probe_command.cc
-  src/report_command.cc
   src/workload_run_command.cc
   src/xrdcl_env.cc
   src/site_map.cc
@@ -109,7 +108,6 @@ if(XRDHOVER_ENABLE_TESTS)
     tests/test_workload_run_command.cc
     tests/test_site_map.cc
     tests/test_sitename_resolver.cc
-    tests/test_report_command.cc
     tests/stub_run_command.cc
     src/units.cc
     src/log.cc
@@ -123,7 +121,6 @@ if(XRDHOVER_ENABLE_TESTS)
     src/workload_spec.cc
     src/auth_check.cc
     src/probe_command.cc
-    src/report_command.cc
     src/workload_run_command.cc
     src/xrdcl_env.cc
     src/inflight.cc
