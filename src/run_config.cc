@@ -1,6 +1,7 @@
 #include "xrdhover/run_config.hh"
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
 #include <stdexcept>
 
@@ -20,29 +21,6 @@ const char* PatternTypeName(PatternType t) {
     return "unknown";
 }
 
-uint64_t ComputeAutoMaxBytes(const RunConfig& cfg) {
-    if (cfg.target_rate_bytes_per_s == 0) {
-        throw std::runtime_error("--max-bytes auto requires --rate");
-    }
-    const uint32_t w = std::max(cfg.max_inflight, 1u);
-    const uint64_t chunk = std::max<uint64_t>(cfg.chunk_size, 1);
-
-    uint64_t bytes = static_cast<uint64_t>((static_cast<double>(cfg.target_rate_bytes_per_s) /
-                                            static_cast<double>(w)) *
-                                           kAutoMaxAmortizeSec);
-
-    const uint64_t floor_b = chunk * kAutoMaxFloorChunks;
-    const uint64_t aggregate_cap =
-        static_cast<uint64_t>(static_cast<double>(cfg.target_rate_bytes_per_s) * kRateHeadroomSec);
-    const uint64_t ceil_b = std::min(aggregate_cap, kAutoMaxHardCapBytes);
-    bytes = std::max(bytes, floor_b);
-    bytes = std::min(bytes, ceil_b);
-    // Align to chunk; if rounding up would breach the cap, round down instead.
-    uint64_t aligned = ((bytes + chunk - 1) / chunk) * chunk;
-    if (aligned > ceil_b) aligned = (ceil_b / chunk) * chunk;
-    return std::max(aligned, chunk);
-}
-
 uint64_t ComputeOpBytes(const RunConfig& cfg, bool use_vector) {
     const uint64_t chunk = std::max<uint64_t>(cfg.chunk_size, 1);
     if (use_vector) {
@@ -53,22 +31,27 @@ uint64_t ComputeOpBytes(const RunConfig& cfg, bool use_vector) {
 
 uint64_t ComputeBucketCapacity(const RunConfig& cfg) {
     if (cfg.target_rate_bytes_per_s == 0) return 0;
+    if (cfg.target_rate_bytes_per_s > UINT64_MAX / kBucketCapacitySec) return UINT64_MAX;
+    return cfg.target_rate_bytes_per_s * kBucketCapacitySec;
+}
+
+uint64_t ComputeBucketInitial(const RunConfig& cfg) {
+    if (cfg.target_rate_bytes_per_s == 0) return 0;
     const bool may_vector =
         cfg.pattern == PatternType::Vector || cfg.pattern == PatternType::Mixed;
     return ComputeOpBytes(cfg, may_vector);
 }
 
 void ResolveRunConfig(RunConfig& cfg) {
-    if (cfg.target_rate_bytes_per_s == 0) {
-        if (cfg.max_bytes_auto) {
-            throw std::runtime_error(
-                "uncapped rate cannot use max_bytes auto; "
-                "use 0 to read each file to EOF, or an explicit SIZE");
-        }
-        return;
-    }
-    if (cfg.max_bytes_auto) {
-        cfg.max_bytes = ComputeAutoMaxBytes(cfg);
+    if (cfg.target_rate_bytes_per_s == 0) return;
+    const bool may_vector =
+        cfg.pattern == PatternType::Vector || cfg.pattern == PatternType::Mixed;
+    const uint64_t charge = ComputeOpBytes(cfg, may_vector);
+    const uint64_t capacity = ComputeBucketCapacity(cfg);
+    if (charge > capacity) {
+        throw std::runtime_error(
+            "one Read is larger than twenty seconds of target_rate; "
+            "lower the read size or raise the rate");
     }
 }
 

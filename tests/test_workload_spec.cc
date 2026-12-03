@@ -116,7 +116,6 @@ TEST(WorkloadSpec, ValidUncapped) {
     const auto cfg = ToRunConfig(r.resolved, r.resolved.targets[0]);
     EXPECT_EQ(cfg.target_rate_bytes_per_s, 0u);
     EXPECT_EQ(cfg.max_bytes, 16ull << 20);
-    EXPECT_FALSE(cfg.max_bytes_auto);
     EXPECT_FALSE(cfg.chirp_classads);
 }
 
@@ -262,7 +261,6 @@ TEST(WorkloadSpec, ToRunConfigMapsFields) {
     EXPECT_EQ(cfg.max_inflight, 4u);
     EXPECT_EQ(cfg.target_rate_bytes_per_s, 10000000u);
     EXPECT_EQ(cfg.seed, 42u);
-    EXPECT_FALSE(cfg.max_bytes_auto);
     EXPECT_EQ(cfg.max_bytes, 1ull << 20);
     EXPECT_EQ(cfg.pattern, xrdhover::PatternType::Random);
     EXPECT_FALSE(cfg.files.empty());

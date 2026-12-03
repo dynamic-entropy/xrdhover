@@ -22,8 +22,7 @@ struct RunConfig {
     uint32_t chunk_size = 1 << 20;   // bytes per read chunk
     uint16_t vector_chunks = 8;      // chunks per VectorRead when vector/mixed
     double vector_fraction = 0.4;    // mixed: fraction of sessions that are vector
-    uint64_t max_bytes = 0;          // 0 = uncapped by bytes (unless max_bytes_auto)
-    bool max_bytes_auto = false;     // compute max_bytes once at start from rate / max_inflight
+    uint64_t max_bytes = 0;          // 0 = read to EOF; CLI default is one Read
     uint64_t seed = 1;
     bool dry_run = false;
 
@@ -61,41 +60,48 @@ struct RunConfig {
 const char* PatternTypeName(PatternType t);
 
 // ---------------------------------------------------------------------------
-// Rate / session sizing policy (compile-time; not CLI-tunable).
+// Token bucket (compile-time; not CLI-tunable).
 //
-// --max-bytes auto  (ComputeAutoMaxBytes):
-//   charge ≈ (target_rate / max_inflight) × kAutoMaxAmortizeSec
-//   floor  = kAutoMaxFloorChunks × chunk_size
-//   ceil   = min(target_rate × kRateHeadroomSec, kAutoMaxHardCapBytes)
+// Refill is target_rate_bytes_per_s, which tckestrel copies from
+// plan.target_rate_gbps. The bucket starts with one Read of credit and can
+// bank twenty seconds. That opening credit is exactly one charge, so the
+// first Read goes immediately and a second one waits for refill. A stall
+// keeps the unspent credit, up to the cap, and the next reads spend it in a
+// spike. Refill is continuous: each sample adds elapsed_seconds * bytes_per_second.
 //
-// Token-bucket capacity  (ComputeBucketCapacity):
-//   one Read (chunk_size) or one VectorRead (chunk × vector_chunks).
-//   Refill is target_rate. Inflight grows while Reads are outstanding.
+//   refill_bytes_per_s = target_rate_bytes_per_s
+//   initial_bytes      = one Read (read_size, or one VectorRead)
+//   capacity_bytes     = kBucketCapacitySec * refill_bytes_per_s
 //
-// End-of-run drain wait  (RunEngine):
+// Campaign default (0.1 Gbps, 16 MiB read):
+//   100 Mbps = 12_500_000 bytes/s
+//   one Read = 16_777_216 bytes (1.342 s)
+//   initial  = 16_777_216 bytes (the first Read goes immediately)
+//   capacity = 250_000_000 bytes (20 s, about 14.9 reads)
+//   steady pace is still one Read every 1.342 s
+//
+// A Read larger than the capacity cannot be acquired. ResolveRunConfig fails
+// that job.
+//
+// End-of-run drain wait (RunEngine):
 //   min(kDrainWaitCapSec, session_timeout_s + kDrainTimeoutGraceSec)
 //   when --session-timeout > 0; else kDrainWaitCapSec.
 // ---------------------------------------------------------------------------
-inline constexpr double kAutoMaxAmortizeSec = 8.0;
-inline constexpr uint32_t kAutoMaxFloorChunks = 4;
-inline constexpr uint64_t kAutoMaxHardCapBytes = 32ull * 1000 * 1000;  // 32 MB (SI)
-// Seconds of target_rate used as the auto max_bytes aggregate cap.
-inline constexpr double kRateHeadroomSec = 2.0;
+inline constexpr uint64_t kBucketCapacitySec = 20;
 inline constexpr double kDrainWaitCapSec = 120.0;
 inline constexpr double kDrainTimeoutGraceSec = 15.0;
-
-// Per-session byte budget for --max-bytes auto. Requires target_rate_bytes_per_s > 0.
-uint64_t ComputeAutoMaxBytes(const RunConfig& cfg);
 
 // Bytes charged for one I/O (Read or VectorRead).
 uint64_t ComputeOpBytes(const RunConfig& cfg, bool use_vector);
 
-// Token-bucket capacity: one I/O. Vector/mixed use a VectorRead-sized op.
+// Token-bucket capacity: twenty seconds of target_rate. 0 when the rate is 0.
 uint64_t ComputeBucketCapacity(const RunConfig& cfg);
 
-// If max_bytes_auto and rate > 0, fill max_bytes from rate/max_inflight.
-// Uncapped (target_rate_bytes_per_s == 0) keeps max_bytes 0 as read-to-EOF.
-// max_bytes_auto throws: there is no rate to size a session from.
+// Opening credit: one Read. 0 when the rate is 0.
+uint64_t ComputeBucketInitial(const RunConfig& cfg);
+
+// When the rate is positive, fail if one I/O is larger than the bucket.
+// Uncapped (target_rate_bytes_per_s == 0) leaves max_bytes unchanged.
 void ResolveRunConfig(RunConfig& cfg);
 
 // Join endpoint + path into a root:// URL.

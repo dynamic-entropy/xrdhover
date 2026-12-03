@@ -4,15 +4,18 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 
 namespace xrdhover {
 
 // Bytes/sec token bucket. Thread-safe. rate_bytes_per_s == 0 → uncapped.
-// capacity_bytes is the maximum stored tokens (start full). Must be >= one I/O
-// or Acquire of that I/O never succeeds.
+// Refill adds elapsed seconds times rate_bytes_per_s, and never stores more
+// than capacity_bytes. initial_bytes defaults to a full bucket. Acquire of
+// n > capacity fails immediately.
 class TokenBucket {
    public:
-    explicit TokenBucket(uint64_t rate_bytes_per_s, uint64_t capacity_bytes = 0);
+    explicit TokenBucket(uint64_t rate_bytes_per_s, uint64_t capacity_bytes = 0,
+                         std::optional<uint64_t> initial_bytes = std::nullopt);
 
     // Non-blocking take. Returns true if n tokens were taken.
     bool TryAcquire(uint64_t n);

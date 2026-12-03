@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     std::string duration_str = "30s";
     std::string rate_str;
     std::string chunk_str = "1MiB";
-    std::string max_bytes_str = "auto";
+    std::string max_bytes_str;
     std::string pattern_str = "sequential";
     std::string filelist_path;
     std::string snapshot_str = "15s";
@@ -104,8 +104,8 @@ int main(int argc, char** argv) {
             ->check(CLI::Range(0.0, 1.0));
     auto* max_bytes_opt = run_cmd->add_option(
         "--max-bytes", max_bytes_str,
-        "Session byte cap (SIZE, '0' = read to EOF, or 'auto' from --rate/--max-inflight; "
-        "uncapped rejects auto; default auto)");
+        "Session byte cap (SIZE, or '0' = read to EOF; "
+        "omit for one Read)");
     auto* session_timeout_opt = run_cmd->add_option(
         "--session-timeout", session_timeout_str, "Per-session wall timeout (0 to disable; default 60s)");
     auto* connection_window_opt = run_cmd->add_option(
@@ -209,9 +209,12 @@ int main(int argc, char** argv) {
                 run_cfg.target_rate_bytes_per_s = xrdhover::ParseTargetRateString(rate_str);
             }
             if (max_bytes_str == "auto") {
-                run_cfg.max_bytes_auto = true;
+                throw std::runtime_error(
+                    "--max-bytes auto is not accepted; pass a size, or omit the flag for one Read");
+            }
+            if (max_bytes_opt->count() == 0) {
+                run_cfg.max_bytes = run_cfg.chunk_size;
             } else {
-                run_cfg.max_bytes_auto = false;
                 run_cfg.max_bytes = xrdhover::ParseSizeString(max_bytes_str);
             }
             run_cfg.pattern = ParsePattern(pattern_str);

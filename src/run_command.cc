@@ -54,8 +54,7 @@ void PrintDryRun(const RunConfig& cfg) {
             std::printf("vector_fraction:%.2f\n", cfg.vector_fraction);
     }
     if (cfg.max_bytes > 0) {
-        std::printf("max_bytes:      %s%s\n", FormatBytes(cfg.max_bytes).c_str(),
-                    cfg.max_bytes_auto ? " (auto)" : "");
+        std::printf("max_bytes:      %s\n", FormatBytes(cfg.max_bytes).c_str());
     } else {
         std::printf("max_bytes:      (none)\n");
     }
@@ -84,9 +83,9 @@ int RunEngine(const RunConfig& cfg) {
             "sitename_query: on (background thread; independent of I/O and scheduling)");
     }
 
-    // Capacity is one Read (or VectorRead). Refill is target_rate.
+    // Twenty seconds of target_rate, starting at one Read. Refill is that rate.
     const uint64_t capacity = ComputeBucketCapacity(cfg);
-    TokenBucket bucket(cfg.target_rate_bytes_per_s, capacity);
+    TokenBucket bucket(cfg.target_rate_bytes_per_s, capacity, ComputeBucketInitial(cfg));
     InFlightSemaphore inflight(cfg.max_inflight);
     Scheduler sched(cfg);
 
@@ -440,11 +439,6 @@ int RunRunCommand(const RunConfig& cfg_in) {
     if (cfg.dry_run) {
         PrintDryRun(cfg);
         return 0;
-    }
-    if (cfg.max_bytes_auto) {
-        XRDHOVER_LOG_ERR("max_bytes auto → %s (rate/max_inflight × %.0fs, capped at %s)",
-                        FormatBytes(cfg.max_bytes).c_str(), kAutoMaxAmortizeSec,
-                        FormatBytes(kAutoMaxHardCapBytes).c_str());
     }
     return RunEngine(cfg);
 }

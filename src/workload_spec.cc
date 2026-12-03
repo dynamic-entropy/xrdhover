@@ -465,7 +465,6 @@ RunConfig ToRunConfig(const WorkloadSpec& wl, const TargetSpec& target) {
     cfg.chunk_size = target.read_pattern.chunk_size;
     cfg.vector_chunks = 0;
     cfg.max_bytes = target.read_pattern.max_session_bytes;
-    cfg.max_bytes_auto = false;
     cfg.seed = wl.seed;
     cfg.session_timeout_s = wl.client_tuning.session_timeout_s;
     cfg.connection_window_s = wl.client_tuning.connection_window_s;

@@ -5,11 +5,15 @@
 
 namespace xrdhover {
 
-TokenBucket::TokenBucket(uint64_t rate_bytes_per_s, uint64_t capacity_bytes)
+TokenBucket::TokenBucket(uint64_t rate_bytes_per_s, uint64_t capacity_bytes,
+                         std::optional<uint64_t> initial_bytes)
     : rate_bytes_per_s_(rate_bytes_per_s),
       capacity_(capacity_bytes > 0 ? capacity_bytes : (rate_bytes_per_s > 0 ? rate_bytes_per_s : 1)),
-      tokens_(static_cast<double>(capacity_)),
-      last_(std::chrono::steady_clock::now()) {}
+      tokens_(0.0),
+      last_(std::chrono::steady_clock::now()) {
+    const uint64_t initial = initial_bytes.value_or(capacity_);
+    tokens_ = std::min(static_cast<double>(capacity_), static_cast<double>(initial));
+}
 
 void TokenBucket::RefillUnlocked(std::chrono::steady_clock::time_point now) {
     if (rate_bytes_per_s_ == 0) return;

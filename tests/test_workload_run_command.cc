@@ -145,7 +145,6 @@ TEST(WorkloadRunCommand, SingleTargetMapsConfig) {
     EXPECT_EQ(seen.max_inflight, 4u);
     EXPECT_EQ(seen.target_rate_bytes_per_s, 10000000u);
     EXPECT_EQ(seen.seed, 7u);
-    EXPECT_FALSE(seen.max_bytes_auto);
     EXPECT_EQ(seen.max_bytes, 1ull << 20);
     EXPECT_EQ(seen.pattern, xrdhover::PatternType::Random);
     EXPECT_EQ(seen.files.size(), 2u);
