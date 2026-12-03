@@ -79,7 +79,7 @@ int RunEngine(const RunConfig& cfg) {
 
     SitenameResolver sitename_resolver;
     if (cfg.sitename_query) {
-        XRDHOVER_LOG_ERR(
+        XRDHOVER_LOG_INFO(
             "sitename_query: on (background thread; independent of I/O and scheduling)");
     }
 
@@ -116,11 +116,11 @@ int RunEngine(const RunConfig& cfg) {
             cfg.chirp_binary, cfg.chirp_prom_path, cfg.chirp_classads,
             cfg.run_id, job_id);
         if (chirp->Available()) {
-            XRDHOVER_LOG_ERR("chirp: classads=%s prom=%s",
+            XRDHOVER_LOG_INFO("chirp: classads=%s prom=%s",
                              cfg.chirp_classads ? "on" : "off",
                              cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());
         } else {
-            XRDHOVER_LOG_ERR("chirp: condor_chirp not found; chirp sink disabled");
+            XRDHOVER_LOG_WARN("chirp: condor_chirp not found; chirp sink disabled");
             chirp.reset();
         }
     }
@@ -134,7 +134,7 @@ int RunEngine(const RunConfig& cfg) {
     const auto deadline = t0 + std::chrono::duration_cast<Clock::duration>(
                                    std::chrono::duration<double>(cfg.duration_s));
 
-    XRDHOVER_LOG_ERR("run %s: duration=%s rate=%s max_inflight=%" PRIu32
+    XRDHOVER_LOG_INFO("run %s: duration=%s rate=%s max_inflight=%" PRIu32
                     " pattern=%s files=%zu bucket_capacity=%s",
                     cfg.run_id.c_str(), FormatDuration(cfg.duration_s).c_str(),
                     DescribeTargetRate(cfg).c_str(), cfg.max_inflight, PatternTypeName(cfg.pattern),
@@ -330,7 +330,7 @@ int RunEngine(const RunConfig& cfg) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     if (live.load(std::memory_order_relaxed) > 0) {
-        XRDHOVER_LOG_ERR("warning: drain timed out with %" PRIu64 " session(s) still live",
+        XRDHOVER_LOG_WARN("drain timed out with %" PRIu64 " session(s) still live",
                      live.load(std::memory_order_relaxed));
     }
 

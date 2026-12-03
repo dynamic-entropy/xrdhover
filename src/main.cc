@@ -41,6 +41,8 @@ bool AnyCounted(const std::vector<CLI::Option*>& opts) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    xrdhover::InitLogging();
+
     // XrdCl copies XRD_APPNAME into login CGI xrd.appname when the env is first
     // touched. Only fill AppName here when that variable is unset, so a wrapper
     // can set it from outside.

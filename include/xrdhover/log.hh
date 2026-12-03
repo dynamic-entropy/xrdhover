@@ -1,24 +1,24 @@
 #ifndef XRDHOVER_LOG_HH
 #define XRDHOVER_LOG_HH
 
-#include <cstdio>
-#include <string>
+#include <XrdCl/XrdClConstants.hh>
+#include <XrdCl/XrdClDefaultEnv.hh>
+#include <XrdCl/XrdClLog.hh>
 
 namespace xrdhover {
 
-// UTC timestamp with milliseconds, e.g. "2026-08-02T10:15:30.123Z".
-std::string UtcStamp();
-
-// Print "<stamp> <fmt...>\n" to stream (fmt should omit the trailing newline).
-void LogTo(std::FILE* stream, const char* fmt, ...)
-#if defined(__GNUC__)
-    __attribute__((format(printf, 2, 3)))
-#endif
-    ;
+// XrdCl leaves the level at NoMsg when XRD_LOGLEVEL is unset or empty, which
+// drops Error lines and therefore soft-fault counts. Use Error in that case.
+// Any other XRD_LOGLEVEL is left alone.
+void InitLogging();
 
 }  // namespace xrdhover
 
-#define XRDHOVER_LOG_ERR(...) ::xrdhover::LogTo(stderr, __VA_ARGS__)
-#define XRDHOVER_LOG_OUT(...) ::xrdhover::LogTo(stdout, __VA_ARGS__)
+// xrdhover lines use the App topic so SoftFaultLogOut can tell them from
+// XrdCl's own Error lines. Level filtering is XrdCl's: Error shows at the
+// default level, Warning and Info need a higher XRD_LOGLEVEL.
+#define XRDHOVER_LOG_ERR(...) ::XrdCl::DefaultEnv::GetLog()->Error(::XrdCl::AppMsg, __VA_ARGS__)
+#define XRDHOVER_LOG_WARN(...) ::XrdCl::DefaultEnv::GetLog()->Warning(::XrdCl::AppMsg, __VA_ARGS__)
+#define XRDHOVER_LOG_INFO(...) ::XrdCl::DefaultEnv::GetLog()->Info(::XrdCl::AppMsg, __VA_ARGS__)
 
 #endif  // XRDHOVER_LOG_HH

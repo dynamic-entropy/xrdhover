@@ -10,6 +10,32 @@ namespace {
 
 std::mutex g_stderr_mu;
 
+// XrdCl names the AppMsg topic "App" and space-pads it. The topic bracket
+// is the field immediately after the level: "[<time>][<level>][<topic>] ..."
+// or, without a timestamp, "[<level>][<topic>] ...".
+bool IsAppTopic(const std::string& message) {
+    size_t i = 0;
+    while (i < message.size()) {
+        const auto open = message.find('[', i);
+        if (open == std::string::npos) return false;
+        const auto close = message.find(']', open + 1);
+        if (close == std::string::npos) return false;
+        std::string field = message.substr(open + 1, close - open - 1);
+        while (!field.empty() && field.back() == ' ') field.pop_back();
+        const bool level = field == "Error" || field == "Warning" || field == "Info" ||
+                           field == "Debug" || field == "Dump";
+        if (level) {
+            const auto topic = message.find('[', close + 1);
+            if (topic == std::string::npos || topic + 4 >= message.size()) return false;
+            if (message.compare(topic + 1, 3, "App") != 0) return false;
+            const char next = message[topic + 4];
+            return next == ' ' || next == ']';
+        }
+        i = close + 1;
+    }
+    return false;
+}
+
 }  // namespace
 
 std::string ClassifySoftFaultMessage(const std::string& message) {
@@ -31,7 +57,8 @@ std::string ClassifySoftFaultMessage(const std::string& message) {
 
 bool IsXrdClErrorLogLine(const std::string& message) {
     // XrdCl format: ...[Error  ][Topic ...] ...
-    return message.find("[Error") != std::string::npos;
+    // App is xrdhover's own topic and must not inflate soft-fault counts.
+    return message.find("[Error") != std::string::npos && !IsAppTopic(message);
 }
 
 SoftFaultLogOut::SoftFaultLogOut(MetricsRegistry* registry) : registry_(registry) {}

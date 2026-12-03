@@ -105,9 +105,12 @@ Set `sinks.chirp.prom_path` to the textfile directory and
 `sinks.chirp.classads` to true. node_exporter on the schedd serves those
 files on `:9100`.
 
-Soft-fault counting requires XrdCl Error logs (default / `XRD_LOGLEVEL=Info`).
+Soft-fault counting reads XrdCl Error lines and skips the `App` topic,
+which is xrdhover's own. The level is Error when `XRD_LOGLEVEL` is unset;
+`Info` and above still include those lines.
 Site panels fill from live `query config sitename` (deferred off the I/O path;
-cached per DataServer). Optional `--site-map` is fallback only. Unmapped
+cached per DataServer). Optional `--site-map` is fallback only. When to
+revisit that query: [sitename-query.md](../docs/sitename-query.md). Unmapped
 disks export `cms_site="unmapped"` so site series still sum to the link.
 
 Prefer `xrdhover_achieved_rate_bytes` (gauge): cumulative `bytes_read / elapsed`

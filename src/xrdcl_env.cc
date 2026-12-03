@@ -15,7 +15,7 @@ void ApplyXrdClTimeouts(int connection_window_s, int connection_retry, int reque
     if (connection_retry >= 0) env->PutInt("ConnectionRetry", connection_retry);
     if (request_timeout_s > 0) env->PutInt("RequestTimeout", request_timeout_s);
     if (!log) return;
-    XRDHOVER_LOG_ERR(
+    XRDHOVER_LOG_INFO(
         "xrdcl timeouts: ConnectionWindow=%ds ConnectionRetry=%d RequestTimeout=%ds "
         "session_timeout=%s",
         connection_window_s, connection_retry, request_timeout_s,
