@@ -212,7 +212,7 @@
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,
-        "regex": "^si$",
+        "regex": "",
         "type": "query"
       },
       {

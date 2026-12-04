@@ -1185,16 +1185,16 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(xrdhover_bytes_read_total{job=\"si\"}, job)",
+        "definition": "label_values(xrdhover_bytes_read_total, job)",
         "includeAll": false,
         "label": "job",
         "name": "job",
         "query": {
-          "query": "label_values(xrdhover_bytes_read_total{job=\"si\"}, job)",
+          "query": "label_values(xrdhover_bytes_read_total, job)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,
-        "regex": "^si$",
+        "regex": "",
         "sort": 1,
         "type": "query"
       },
