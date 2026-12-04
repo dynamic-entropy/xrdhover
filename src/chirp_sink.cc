@@ -130,7 +130,9 @@ ChirpSink::ChirpSink(std::string chirp_binary, std::string prom_remote_dir,
 
     if (!prom_remote_dir.empty()) {
         prom_remote_dir = TrimTrailingSlash(std::move(prom_remote_dir));
-        prom_remote_path_ = prom_remote_dir + "/xrdhover_" + run_id + "_" + job_id + ".prom";
+        prom_remote_path_ = prom_remote_dir + "/" + PromFileName(run_id, job_id);
+        const std::string legacy = LegacyPromFileName(run_id, job_id);
+        if (!legacy.empty()) legacy_remote_path_ = prom_remote_dir + "/" + legacy;
     }
 }
 
@@ -215,10 +217,16 @@ void ChirpSink::PushClassAds(const MetricsSnapshot& snap) const {
     SetAttr("ChirpXrdhoverCpuS", snap.cpu_seconds_total);
 }
 
-void ChirpSink::PushPromFile(const MetricsSnapshot& snap) const {
+void ChirpSink::PushPromFile(const MetricsSnapshot& snap) {
     if (prom_remote_path_.empty()) return;
     const std::string body = EncodePrometheusText(snap);
     PutFile(prom_remote_path_, body);
+    // The previous name repeated run_id. Drop it once so node_exporter does
+    // not scrape the same series from both files.
+    if (!legacy_remote_path_.empty() && !legacy_removed_) {
+        RemoveFile(legacy_remote_path_);
+        legacy_removed_ = true;
+    }
 }
 
 void ChirpSink::Push(const MetricsSnapshot& snap) {
@@ -241,6 +249,9 @@ void ChirpSink::Finish(const MetricsSnapshot& final_snap) {
     // the job rate forever while Achieved is 0 (N dead dests → N×rate).
     if (!prom_remote_path_.empty()) {
         RemoveFile(prom_remote_path_);
+    }
+    if (!legacy_remote_path_.empty()) {
+        RemoveFile(legacy_remote_path_);
     }
 }
 
