@@ -108,6 +108,7 @@ if(XRDHOVER_ENABLE_TESTS)
     tests/test_workload_run_command.cc
     tests/test_site_map.cc
     tests/test_sitename_resolver.cc
+    tests/test_chirp_name.cc
     tests/stub_run_command.cc
     src/units.cc
     src/log.cc
