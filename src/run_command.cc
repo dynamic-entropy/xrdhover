@@ -27,6 +27,8 @@
 #include <string>
 #include <thread>
 
+#include <curl/curl.h>
+
 namespace xrdhover {
 namespace {
 
@@ -76,6 +78,10 @@ void PrintDryRun(const RunConfig& cfg) {
 }
 
 int RunEngine(const RunConfig& cfg) {
+    // Before the snapshot thread and before XRootD brings up SSL. libcurl
+    // requires this on the main thread, once, with no other thread running.
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+
     ApplyXrdClTimeouts(cfg.connection_window_s, cfg.connection_retry, cfg.request_timeout_s,
                        cfg.session_timeout_s);
 

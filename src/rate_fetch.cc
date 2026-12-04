@@ -18,9 +18,6 @@ size_t AppendBody(char* ptr, size_t size, size_t nmemb, void* userdata) {
 }  // namespace
 
 std::optional<std::string> FetchRateBody(const std::string& url) {
-    static const CURLcode global = curl_global_init(CURL_GLOBAL_DEFAULT);
-    if (global != CURLE_OK) return std::nullopt;
-
     using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
     CurlHandle curl(curl_easy_init(), &curl_easy_cleanup);
     if (!curl) return std::nullopt;
