@@ -28,14 +28,18 @@ class TokenBucket {
     // Seconds until n tokens are available (0 if already). Huge if n > capacity.
     double SecondsUntil(uint64_t n);
 
-    uint64_t rate_bytes_per_s() const { return rate_bytes_per_s_; }
-    uint64_t capacity_bytes() const { return capacity_; }
+    // drop_bank clears credit after refilling at the old rate.
+    // A rise leaves the credit in place and only raises the cap.
+    void SetRate(uint64_t rate_bytes_per_s, uint64_t capacity_bytes, bool drop_bank);
+
+    uint64_t rate_bytes_per_s() const;
+    uint64_t capacity_bytes() const;
 
    private:
     void RefillUnlocked(std::chrono::steady_clock::time_point now);
 
-    const uint64_t rate_bytes_per_s_;
-    const uint64_t capacity_;
+    uint64_t rate_bytes_per_s_;
+    uint64_t capacity_;
     double tokens_ = 0.0;
     std::chrono::steady_clock::time_point last_;
     mutable std::mutex mu_;

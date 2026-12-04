@@ -52,3 +52,20 @@ TEST(TokenBucket, SecondsUntil) {
     EXPECT_LT(wait, 1.1);
     EXPECT_GT(b.SecondsUntil(1ull << 40), 1e6);  // larger than capacity
 }
+
+TEST(TokenBucket, CutDropsTheBank) {
+    xrdhover::TokenBucket bucket(1000, 20'000, 5'000);
+    bucket.SetRate(100, 2'000, true);
+    EXPECT_EQ(bucket.rate_bytes_per_s(), 100u);
+    EXPECT_EQ(bucket.capacity_bytes(), 2'000u);
+    EXPECT_FALSE(bucket.TryAcquire(1));
+}
+
+TEST(TokenBucket, RiseKeepsTheBank) {
+    xrdhover::TokenBucket bucket(100, 2'000, 500);
+    bucket.SetRate(1000, 20'000, false);
+    EXPECT_EQ(bucket.rate_bytes_per_s(), 1000u);
+    EXPECT_EQ(bucket.capacity_bytes(), 20'000u);
+    EXPECT_TRUE(bucket.TryAcquire(500));
+    EXPECT_FALSE(bucket.TryAcquire(500));
+}
