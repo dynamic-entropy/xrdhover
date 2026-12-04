@@ -23,6 +23,7 @@ endif()
 # CMSSW_20_1_0_pre2 (el9). The release binary itself must be built on el9.
 find_package(XRootD 6 REQUIRED COMPONENTS CLIENT)
 find_package(OpenSSL REQUIRED)
+find_package(CURL REQUIRED)
 
 include(FetchContent)
 FetchContent_Declare(cli11
@@ -57,7 +58,9 @@ set(XRDHOVER_SOURCES
   src/workload_run_command.cc
   src/xrdcl_env.cc
   src/site_map.cc
-  src/sitename_resolver.cc)
+  src/sitename_resolver.cc
+  src/rate_control.cc
+  src/rate_fetch.cc)
 
 add_executable(xrdhover
   src/main.cc
@@ -74,7 +77,8 @@ target_link_libraries(xrdhover PRIVATE
   XRootD::XrdCl
   CLI11::CLI11
   nlohmann_json::nlohmann_json
-  OpenSSL::Crypto)
+  OpenSSL::Crypto
+  CURL::libcurl)
 
 install(TARGETS xrdhover RUNTIME DESTINATION bin)
 
@@ -130,7 +134,8 @@ if(XRDHOVER_ENABLE_TESTS)
     src/scheduler.cc
     src/site_map.cc
     src/sitename_resolver.cc
-    src/rate_control.cc)
+    src/rate_control.cc
+    src/rate_fetch.cc)
 
   target_include_directories(xrdhover-tests PRIVATE include)
   target_compile_options(xrdhover-tests PRIVATE -Wall -Wextra)
@@ -138,7 +143,8 @@ if(XRDHOVER_ENABLE_TESTS)
     GTest::gtest_main
     nlohmann_json::nlohmann_json
     XRootD::XrdCl
-    OpenSSL::Crypto)
+    OpenSSL::Crypto
+    CURL::libcurl)
 
   include(GoogleTest)
   gtest_discover_tests(xrdhover-tests)

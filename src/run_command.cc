@@ -6,6 +6,8 @@
 #include "xrdhover/inflight.hh"
 #include "xrdhover/log.hh"
 #include "xrdhover/metrics.hh"
+#include "xrdhover/rate_control.hh"
+#include "xrdhover/rate_fetch.hh"
 #include "xrdhover/scheduler.hh"
 #include "xrdhover/sitename_resolver.hh"
 #include "xrdhover/soft_fault_log.hh"
@@ -168,6 +170,49 @@ int RunEngine(const RunConfig& cfg) {
             next = Clock::now() + interval;
         }
     });
+
+    // Poll thread is independent of the chirp snapshot timer. static never
+    // opens the URL and never calls SetRate.
+    std::atomic<bool> stop_rate{false};
+    std::thread rate_thread;
+    if (cfg.rate_mode == RateMode::Dynamic) {
+        rate_thread = std::thread([&] {
+            RateHold hold;
+            hold.applied_bytes_per_s = cfg.target_rate_bytes_per_s;
+            const auto interval = std::chrono::duration_cast<Clock::duration>(
+                std::chrono::duration<double>(std::max(cfg.snapshot_interval_s, 0.1)));
+            while (!stop_rate.load(std::memory_order_acquire)) {
+                const auto body = FetchRateBody(cfg.rate_url);
+                bool poll_ok = false;
+                uint64_t polled = 0;
+                if (body) {
+                    const auto parsed = ParseRateDocument(*body);
+                    const auto now_sys = std::chrono::system_clock::now();
+                    if (parsed && DocumentIsFresh(parsed->updated, now_sys)) {
+                        poll_ok = true;
+                        polled = ClampRate(parsed->rate_bytes_per_s, cfg.ceiling_rate_bytes_per_s);
+                    }
+                }
+                const auto update = DecideRate(hold, cfg.target_rate_bytes_per_s, cfg.chunk_size,
+                                                poll_ok, polled, Clock::now());
+                if (update.fresh) hold.last_fresh = Clock::now();
+                if (update.changed) {
+                    const uint64_t capacity = update.applied_bytes_per_s * kBucketCapacitySec;
+                    bucket.SetRate(update.applied_bytes_per_s, capacity, update.drop_bank);
+                    registry.SetConfigGauges(update.applied_bytes_per_s, cfg.max_inflight);
+                }
+                hold.applied_bytes_per_s = update.applied_bytes_per_s;
+                const auto wake = Clock::now() + interval;
+                while (!stop_rate.load(std::memory_order_acquire) && Clock::now() < wake) {
+                    const auto now = Clock::now();
+                    if (now >= wake) break;
+                    std::this_thread::sleep_for(std::min(
+                        std::chrono::duration_cast<std::chrono::milliseconds>(wake - now),
+                        std::chrono::milliseconds(50)));
+                }
+            }
+        });
+    }
 
     // Sitename queries run on their own thread — never on XrdCl callbacks (deadlock)
     // and never on the snapshot timer (would delay chirp puts).
@@ -335,7 +380,9 @@ int RunEngine(const RunConfig& cfg) {
     }
 
     stop_timer.store(true, std::memory_order_release);
+    stop_rate.store(true, std::memory_order_release);
     if (timer.joinable()) timer.join();
+    if (rate_thread.joinable()) rate_thread.join();
 
     stop_sites.store(true, std::memory_order_release);
     if (site_thread.joinable()) site_thread.join();

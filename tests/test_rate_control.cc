@@ -1,4 +1,5 @@
 #include "xrdhover/rate_control.hh"
+#include "xrdhover/rate_fetch.hh"
 
 #include <gtest/gtest.h>
 
@@ -94,4 +95,9 @@ TEST(RateControl, TooSmallRateIsNotFresh) {
 TEST(RateControl, ClampStopsAtTheCeiling) {
     EXPECT_EQ(xrdhover::ClampRate(200'000'000, 125'000'000), 125'000'000u);
     EXPECT_EQ(xrdhover::ClampRate(50'000'000, 125'000'000), 50'000'000u);
+}
+
+TEST(RateFetch, ClosedPortIsAFailedGet) {
+    const auto body = xrdhover::FetchRateBody("https://127.0.0.1:1/rate/cell.json");
+    EXPECT_FALSE(body.has_value());
 }
