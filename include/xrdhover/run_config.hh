@@ -8,6 +8,7 @@
 namespace xrdhover {
 
 enum class PatternType { Sequential, Random, Vector, Mixed };
+enum class RateMode { Static, Dynamic };
 
 struct RunConfig {
     std::string run_id = "run";
@@ -17,6 +18,10 @@ struct RunConfig {
     std::string filelist_path;       // source path (for dry-run display)
     uint64_t target_rate_bytes_per_s = 0;  // bytes/sec hold; 0 = uncapped (from Mbps/Gbps input)
     std::string target_rate_input;   // original --rate string (for operator echo)
+    RateMode rate_mode = RateMode::Static;
+    std::string rate_url;
+    std::string ceiling_rate_input;
+    uint64_t ceiling_rate_bytes_per_s = 0;
     uint32_t max_inflight = 16;           // max concurrent FileSessions (outstanding read ops)
     PatternType pattern = PatternType::Sequential;
     uint32_t chunk_size = 1 << 20;   // bytes per read chunk

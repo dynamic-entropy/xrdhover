@@ -174,6 +174,11 @@ json WorkloadToCanonicalJson(const WorkloadSpec& wl) {
     j["metrics"] = metrics;
     j["schema_version"] = wl.schema_version;
     j["seed"] = wl.seed;
+    if (wl.rate_mode == RateMode::Dynamic) {
+        j["ceiling_rate"] = wl.ceiling_rate_input;
+        j["rate_mode"] = "dynamic";
+        j["rate_url"] = wl.rate_url;
+    }
     j["targets"] = targets;
     return j;
 }
@@ -191,7 +196,7 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
 
     static const std::set<std::string> top_allowed = {
         "schema_version", "run_id", "duration", "seed", "auth", "targets", "client_tuning",
-        "metrics"};
+        "metrics", "rate_mode", "rate_url", "ceiling_rate"};
     RejectUnknown(r, root, top_allowed, "");
 
     // schema_version
@@ -424,6 +429,53 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
         }
     }
 
+    if (root.contains("rate_mode")) {
+        if (!root["rate_mode"].is_string()) {
+            AddIssue(r, "rate_mode", "must be a string");
+        } else {
+            const std::string mode = root["rate_mode"].get<std::string>();
+            if (mode == "static") wl.rate_mode = RateMode::Static;
+            else if (mode == "dynamic") wl.rate_mode = RateMode::Dynamic;
+            else AddIssue(r, "rate_mode", "must be static or dynamic");
+        }
+    }
+    if (root.contains("rate_url")) {
+        if (!root["rate_url"].is_string()) AddIssue(r, "rate_url", "must be a string");
+        else wl.rate_url = root["rate_url"].get<std::string>();
+    }
+    if (root.contains("ceiling_rate")) {
+        if (!root["ceiling_rate"].is_string()) {
+            AddIssue(r, "ceiling_rate", "must be a string");
+        } else {
+            wl.ceiling_rate_input = root["ceiling_rate"].get<std::string>();
+            try {
+                wl.ceiling_rate_bytes_per_s = ParseTargetRateString(wl.ceiling_rate_input);
+            } catch (const std::exception& e) {
+                AddIssue(r, "ceiling_rate", e.what());
+            }
+        }
+    }
+    if (wl.rate_mode == RateMode::Static) {
+        if (root.contains("rate_url")) AddIssue(r, "rate_url", "only valid when rate_mode is dynamic");
+        if (root.contains("ceiling_rate")) AddIssue(r, "ceiling_rate", "only valid when rate_mode is dynamic");
+    } else {
+        if (wl.rate_url.compare(0, 8, "https://") != 0) {
+            AddIssue(r, "rate_url", "must start with https://");
+        }
+        if (wl.ceiling_rate_bytes_per_s == 0) {
+            AddIssue(r, "ceiling_rate", "must be > 0");
+        }
+        for (size_t i = 0; i < wl.targets.size(); ++i) {
+            const auto& t = wl.targets[i];
+            const std::string field = "targets[" + std::to_string(i) + "].target_rate";
+            if (t.target_rate_bytes_per_s == 0) AddIssue(r, field, "dynamic fallback must be > 0");
+            else if (wl.ceiling_rate_bytes_per_s > 0 &&
+                     wl.ceiling_rate_bytes_per_s < t.target_rate_bytes_per_s) {
+                AddIssue(r, "ceiling_rate", "must be >= target_rate");
+            }
+        }
+    }
+
     if (!r.issues.empty()) return r;
 
     r.resolved = std::move(wl);
@@ -478,6 +530,10 @@ RunConfig ToRunConfig(const WorkloadSpec& wl, const TargetSpec& target) {
     cfg.chirp_prom_path = wl.metrics.prom_path;
     cfg.schema_version = wl.schema_version;
     cfg.auth_mode = wl.auth.mode;
+    cfg.rate_mode = wl.rate_mode;
+    cfg.rate_url = wl.rate_url;
+    cfg.ceiling_rate_input = wl.ceiling_rate_input;
+    cfg.ceiling_rate_bytes_per_s = wl.ceiling_rate_bytes_per_s;
     return cfg;
 }
 

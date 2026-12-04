@@ -56,6 +56,10 @@ struct WorkloadSpec {
     std::string duration_input = "30s";
     double duration_s = 30.0;
     uint64_t seed = 1;
+    RateMode rate_mode = RateMode::Static;
+    std::string rate_url;
+    std::string ceiling_rate_input;
+    uint64_t ceiling_rate_bytes_per_s = 0;
     AuthSpec auth;
     std::vector<TargetSpec> targets;
     ClientTuningSpec client_tuning;

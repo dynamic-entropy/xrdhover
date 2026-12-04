@@ -277,6 +277,66 @@ TEST(WorkloadSpec, ToRunConfigMapsFields) {
     EXPECT_EQ(cfg.chirp_prom_path, "/tmp/prom");
 }
 
+TEST(WorkloadSpec, OmittedRateModeIsStatic) {
+    const auto path = FixtureDir() / "valid_minimal.json";
+    const auto r = ValidateWorkloadFile(path.string());
+    ASSERT_TRUE(r.ok) << (r.issues.empty() ? "" : r.issues.front().message);
+    EXPECT_EQ(r.resolved.rate_mode, xrdhover::RateMode::Static);
+    EXPECT_TRUE(r.resolved.rate_url.empty());
+    EXPECT_EQ(r.resolved.ceiling_rate_bytes_per_s, 0u);
+    EXPECT_EQ(r.canonical_json.find("rate_mode"), std::string::npos);
+    EXPECT_EQ(r.canonical_json.find("rate_url"), std::string::npos);
+    EXPECT_EQ(r.canonical_json.find("ceiling_rate"), std::string::npos);
+    const auto cfg = ToRunConfig(r.resolved, r.resolved.targets[0]);
+    EXPECT_EQ(cfg.rate_mode, xrdhover::RateMode::Static);
+}
+
+TEST(WorkloadSpec, DynamicRequiresUrlAndCeiling) {
+    std::ifstream in(FixtureDir() / "valid_minimal.json");
+    json j;
+    in >> j;
+    j["rate_mode"] = "dynamic";
+    const auto missing = ValidateWorkloadJson(j, FixtureDir().string());
+    EXPECT_FALSE(missing.ok);
+    EXPECT_TRUE(HasField(missing, "rate_url"));
+    EXPECT_TRUE(HasField(missing, "ceiling_rate"));
+
+    j["rate_url"] = "https://rchauhanservicex.cern.ch:8443/rate/cell.json";
+    j["ceiling_rate"] = "1Gbps";
+    const auto ok = ValidateWorkloadJson(j, FixtureDir().string());
+    ASSERT_TRUE(ok.ok) << (ok.issues.empty() ? "" : ok.issues.front().message);
+    EXPECT_EQ(ok.resolved.rate_mode, xrdhover::RateMode::Dynamic);
+    EXPECT_EQ(ok.resolved.ceiling_rate_bytes_per_s, 125000000u);
+    EXPECT_EQ(ok.resolved.targets[0].target_rate_bytes_per_s, 10000000u);
+    const auto cfg = ToRunConfig(ok.resolved, ok.resolved.targets[0]);
+    EXPECT_EQ(cfg.rate_mode, xrdhover::RateMode::Dynamic);
+    EXPECT_EQ(cfg.rate_url, j["rate_url"]);
+    EXPECT_EQ(cfg.ceiling_rate_bytes_per_s, 125000000u);
+    EXPECT_EQ(cfg.target_rate_bytes_per_s, 10000000u);
+}
+
+TEST(WorkloadSpec, StaticRejectsDynamicKeys) {
+    std::ifstream in(FixtureDir() / "valid_minimal.json");
+    json j;
+    in >> j;
+    j["rate_url"] = "https://rchauhanservicex.cern.ch:8443/rate/cell.json";
+    const auto r = ValidateWorkloadJson(j, FixtureDir().string());
+    EXPECT_FALSE(r.ok);
+    EXPECT_TRUE(HasField(r, "rate_url"));
+}
+
+TEST(WorkloadSpec, DynamicRejectsZeroFallback) {
+    std::ifstream in(FixtureDir() / "valid_uncapped.json");
+    json j;
+    in >> j;
+    j["rate_mode"] = "dynamic";
+    j["rate_url"] = "https://rchauhanservicex.cern.ch:8443/rate/cell.json";
+    j["ceiling_rate"] = "1Gbps";
+    const auto r = ValidateWorkloadJson(j, FixtureDir().string());
+    EXPECT_FALSE(r.ok);
+    EXPECT_TRUE(HasField(r, "targets[0].target_rate"));
+}
+
 struct InvalidCase {
     const char* name;
     const char* file;
