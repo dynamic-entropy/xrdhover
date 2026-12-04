@@ -6,8 +6,8 @@ dashboard definitions. The collector is the schedd node_exporter:
 
 | File | Story |
 |---|---|
-| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, data-server fan-out, FileSessions **rate**. Freshness is `time() - last_over_time(xrdhover_push_time_seconds[2m]) < 120` joined on `job_id`. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
-| [`xrdhover-dc27-chirp-per-job.json`](xrdhover-dc27-chirp-per-job.json) | **Chirp, one series per job** (`job_id` = `SOURCE__DEST__proc`, `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op p50. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the `job_id` join. |
+| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, data-server fan-out, FileSessions **rate**. Freshness keeps the host with the newest `xrdhover_push_time_seconds` per `job_id`, and that push must be under 120s. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
+| [`xrdhover-dc27-chirp-per-job.json`](xrdhover-dc27-chirp-per-job.json) | **Chirp, one series per job** (`job_id` = `SOURCE__DEST__proc`, `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op p50. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the newest host for each `job_id`. |
 
 tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
 
@@ -73,8 +73,13 @@ The fleet board sums them with `sum by (source, dest, src_dst)`.
 `{{job_id}}` legend. The per-job dashboard is the place that splits on it.
 
 Gauge panels only draw a group that is **fresh**: encode time
-(`xrdhover_push_time_seconds`) younger than **120s**. Both the gauge and
-the push timestamp use `last_over_time(...[2m])`. Freshness on
+(`xrdhover_push_time_seconds`) younger than **120s**, and only the host
+whose push is the newest for that `job_id`. Both the gauge and the push
+timestamp use `last_over_time(...[2m])`. The join is
+`on (job, src_dst, job_id, host)`. Joining without `host` keeps the
+previous worker for the whole lookback once the new worker pushes, so
+Target and Achieved step up by that job's rate (100 jobs at 100 Mbps
+read 13 Gbps while 30 indexes still had the old host). Freshness on
 `push_time` alone is not enough — an instant gauge selector still drops
 that job from the `sum` when one scrape is missed (Target 600→500 Mbps
 for a single step). `or vector(0)` is only the all-jobs-idle floor;
@@ -82,7 +87,8 @@ it is not those one-job dips. After the last snapshot ages out (or the
 `.prom` file is removed), series go to 0.
 120s is past `sinks.snapshot_interval` (**30s** when chirp is set) plus a
 missed scrape. A 5m/300s window kept one-shot series in Target until they
-overlapped late starters (3.77→3.98→3.78 Gbps).
+overlapped late starters (3.77→3.98→3.78 Gbps). A 30s lookback is one
+chirp period, so one late put drops that job for a step.
 On clean exit chirp **removes** the `.prom` file
 (do not leave a zeroed target).
 `condor_rm` / crash leaves the last file. Freshness drops those after 120s.
