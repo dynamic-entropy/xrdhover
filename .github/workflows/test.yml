@@ -34,6 +34,7 @@ jobs:
             git \
             make \
             openssl-devel \
+            libcurl-devel \
             xrootd-client-devel
 
       - name: Checkout
