@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "xrdhover DC27 chirp path (job=si): node_exporter textfile on vocms059 via condor_chirp put. Gauges are last_over_time(...[2m]) so a missed scrape does not drop a live job from the sum. Freshness keeps the host whose push_time is the newest for that (job, src_dst, job_id) and is under 120s. A job that moves workers counts once, so Target and Achieved do not add the old host for the rest of the 2m lookback. 120s covers chirp 30s + scrape holes without holding one-shot series for 5m.",
+  "description": "Link rate, latency, where the bytes landed, and session failures for xrdhover on the chirp path. One series per job is the per-job board.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -28,10 +28,10 @@
       "keepTime": true,
       "tags": [],
       "targetBlank": false,
-      "title": "Per job",
+      "title": "XrdHover: DC27 Condor Chirp Granular",
       "tooltip": "",
       "type": "link",
-      "url": "/d/xrdhover-dc27-chirp-per-job"
+      "url": "/d/xrdhover-dc27-per-job"
     },
     {
       "asDropdown": false,
@@ -40,7 +40,7 @@
       "keepTime": true,
       "tags": [],
       "targetBlank": false,
-      "title": "tckestrel Condor",
+      "title": "TCKestrel: DC27 Controller",
       "tooltip": "",
       "type": "link",
       "url": "/d/tckestrel-dc27"
@@ -65,7 +65,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Per-link achieved (stacked) vs one dashed Target = sum of live job token-buckets (not per-link 200 Mbps). Query C Achieved = sum of Query A. Live jobs with 0 bytes still count in Target and show as a 0 stack slice. Gauges are last_over_time[2m] so a missed scrape does not drop one job from the sum. One host per job_id: the newest push_time.",
+      "description": "**Achieved read rate by link**\n\nBits/s read on each source and dest, from jobs whose chirp is under 120s. Target is the sum of those jobs' token buckets. A link at 0 while Target is up has live jobs that are not yet moving bytes.\n\nLegend: src dest",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -205,11 +205,10 @@
       "options": {
         "legend": {
           "calcs": [
-            "mean",
-            "last"
+            "mean"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -225,7 +224,7 @@
             "uid": "${datasource}"
           },
           "expr": "(sum by (source, dest, src_dst) (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))) * 8",
-          "legendFormat": "{{src_dst}}",
+          "legendFormat": "{{source}} {{dest}}",
           "refId": "A",
           "editorMode": "code",
           "exemplar": false,
@@ -267,7 +266,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "sum(achieved) of jobs with a chirp snapshot in the last 300s. Idle / after exit \u2192 0 (or vector(0) at each step). lastNotNull over the dashboard window would keep the last live rate.",
+      "description": "**Sum of achieved read rate**\n\nBits/s read by jobs with a chirp snapshot in the last 120s. Idle jobs and jobs that have exited count as 0.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -336,7 +335,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "sum(target) of jobs with a chirp snapshot in the last 300s. After the last push ages out (or .prom removed on exit) this is 0, not the last hold.",
+      "description": "**Sum of token-bucket targets**\n\nBits/s the live jobs are set to hold. Each job adds its token bucket. After the last chirp ages past 120s, this falls to 0.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -396,7 +395,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "ok/(ok+fail) session rate, only for groups that chirped in the last 300s. No live jobs \u2192 0. A leftover .prom file is not a lingering 100%.",
+      "description": "**Share of FileSessions that succeeded**\n\nok divided by ok plus fail, for jobs that chirped in the last 120s. With no live jobs the value is 0.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -449,7 +448,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "label_replace((sum(rate(xrdhover_sessions_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\", result=\"ok\"}[5m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))) / clamp_min(sum(rate(xrdhover_sessions_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))), 1e-9)), \"line\", \"Success\", \"\", \"\") or label_replace(vector(0), \"line\", \"Success\", \"\", \"\")",
+          "expr": "label_replace((sum(rate(xrdhover_sessions_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\", result=\"ok\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))) / clamp_min(sum(rate(xrdhover_sessions_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))), 1e-9)), \"line\", \"Success\", \"\", \"\") or label_replace(vector(0), \"line\", \"Success\", \"\", \"\")",
           "refId": "A",
           "editorMode": "code",
           "exemplar": false,
@@ -467,7 +466,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 10
+        "y": 36
       },
       "id": 101,
       "title": "Concurrency & errors",
@@ -478,7 +477,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Live in-flight FileSessions vs configured max_inflight. Legend last and max over the selected window.",
+      "description": "**Open FileSessions against the cap**\n\nFileSessions open on each link, next to the configured maximum for that link.\n\nLegend: src dest series",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -496,19 +495,18 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 24,
         "x": 0,
-        "y": 11
+        "y": 37
       },
       "id": 5,
       "options": {
         "legend": {
           "calcs": [
-            "last",
-            "max"
+            "last"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -523,7 +521,7 @@
             "uid": "${datasource}"
           },
           "expr": "sum by (source, dest, src_dst) (last_over_time(xrdhover_inflight_reads{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))",
-          "legendFormat": "inflight {{src_dst}}",
+          "legendFormat": "{{source}} {{dest}} inflight",
           "refId": "A"
         },
         {
@@ -532,7 +530,7 @@
             "uid": "${datasource}"
           },
           "expr": "sum by (source, dest, src_dst) (last_over_time(xrdhover_max_inflight{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))",
-          "legendFormat": "max_inflight {{src_dst}}",
+          "legendFormat": "{{source}} {{dest}} max_inflight",
           "refId": "B"
         }
       ],
@@ -544,7 +542,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Hard failures: sessions that ended ok=false (classifier class).",
+      "description": "**Failed FileSessions per second**\n\nSessions that failed, by classifier class, per source and dest. Rate over 2 minutes.\n\nLegend: src dest class",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -567,17 +565,17 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 11
+        "x": 0,
+        "y": 45
       },
       "id": 6,
       "options": {
         "legend": {
           "calcs": [
-            "sum"
+            "mean"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -591,8 +589,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (source, dest, src_dst, class) (rate(xrdhover_errors_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m]))",
-          "legendFormat": "{{src_dst}} {{class}}",
+          "expr": "sum by (source, dest, src_dst, class) (rate(xrdhover_errors_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))",
+          "legendFormat": "{{source}} {{dest}} {{class}}",
           "refId": "A"
         }
       ],
@@ -604,7 +602,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Soft faults: XrdCl Error-level log lines (connection reset, etc.) even when the session later succeeds.",
+      "description": "**XrdCl Error log lines per second**\n\nError-level XrdCl log lines per source and dest, counted even when the session later succeeds. Rate over 2 minutes.\n\nLegend: src dest kind",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -626,18 +624,18 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 19
+        "w": 12,
+        "x": 12,
+        "y": 45
       },
       "id": 10,
       "options": {
         "legend": {
           "calcs": [
-            "sum"
+            "mean"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -651,8 +649,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (source, dest, src_dst, kind) (rate(xrdhover_soft_faults_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m]))",
-          "legendFormat": "{{src_dst}} {{kind}}",
+          "expr": "sum by (source, dest, src_dst, kind) (rate(xrdhover_soft_faults_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))",
+          "legendFormat": "{{source}} {{dest}} {{kind}}",
           "refId": "A"
         }
       ],
@@ -665,10 +663,10 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
+        "y": 10
       },
       "id": 102,
-      "title": "Latency & efficiency",
+      "title": "Latency",
       "type": "row"
     },
     {
@@ -676,7 +674,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Open: Open submit \u2192 Open complete. TTFB: first Read submit \u2192 first byte (not Open\u2192first byte; token-queue wait is excluded).",
+      "description": "**Open and time-to-first-byte**\n\nOpen is the time from Open submit to Open complete. TTFB is the time from the first Read submit to the first byte, after the token queue. Seconds, p50 and p95, per source and dest.\n\nLegend: src dest stat quantile",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -698,19 +696,18 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
+        "w": 12,
         "x": 0,
-        "y": 28
+        "y": 11
       },
       "id": 7,
       "options": {
         "legend": {
           "calcs": [
-            "mean",
-            "last"
+            "mean"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -724,8 +721,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_open_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])))",
-          "legendFormat": "{{src_dst}} open p50",
+          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_open_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))))",
+          "legendFormat": "{{source}} {{dest}} open p50",
           "refId": "A"
         },
         {
@@ -733,8 +730,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_open_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])))",
-          "legendFormat": "{{src_dst}} open p95",
+          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_open_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))))",
+          "legendFormat": "{{source}} {{dest}} open p95",
           "refId": "B"
         },
         {
@@ -742,8 +739,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_ttfb_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])))",
-          "legendFormat": "{{src_dst}} ttfb p50",
+          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_ttfb_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))))",
+          "legendFormat": "{{source}} {{dest}} ttfb p50",
           "refId": "C"
         },
         {
@@ -751,8 +748,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_ttfb_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])))",
-          "legendFormat": "{{src_dst}} ttfb p95",
+          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_ttfb_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))))",
+          "legendFormat": "{{source}} {{dest}} ttfb p95",
           "refId": "D"
         }
       ],
@@ -764,7 +761,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Per-Read issue-to-complete latency (application RTT; includes chunk serialization, excludes token-queue wait). Avg is histogram sum/count; p50/p95 from buckets.",
+      "description": "**Per-Read issue-to-complete latency**\n\nTime from issuing a Read until that Read completes, per source and dest. Chunk serialization is included. The wait for a token is left out. Shown as avg, p50, and p95, in seconds.\n\nLegend: src dest stat quantile",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -786,19 +783,18 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 28
+        "w": 12,
+        "x": 12,
+        "y": 11
       },
       "id": 22,
       "options": {
         "legend": {
           "calcs": [
-            "mean",
-            "last"
+            "mean"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -812,8 +808,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (source, dest, src_dst) (rate(xrdhover_read_op_seconds_sum{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])) / clamp_min(sum by (source, dest, src_dst) (rate(xrdhover_read_op_seconds_count{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])), 1e-9)",
-          "legendFormat": "{{src_dst}} RTT avg",
+          "expr": "sum by (source, dest, src_dst) (rate(xrdhover_read_op_seconds_sum{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))) / clamp_min(sum by (source, dest, src_dst) (rate(xrdhover_read_op_seconds_count{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))), 1e-9)",
+          "legendFormat": "{{source}} {{dest}} rtt avg",
           "refId": "A"
         },
         {
@@ -821,8 +817,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])))",
-          "legendFormat": "{{src_dst}} RTT p50",
+          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))))",
+          "legendFormat": "{{source}} {{dest}} rtt p50",
           "refId": "B"
         },
         {
@@ -830,69 +826,12 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])))",
-          "legendFormat": "{{src_dst}} RTT p95",
+          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120))))",
+          "legendFormat": "{{source}} {{dest}} rtt p95",
           "refId": "C"
         }
       ],
       "title": "Read-op RTT",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Arch efficiency: bytes read per CPU-second (NOT a network rate). Unit is SI bytes (e.g. 303 MB = 303e6 B per CPU-s). Do not compare to the Mbps/Gbps throughput panels.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisLabel": "B/CPU-s",
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "lineWidth": 2,
-            "showPoints": "never"
-          },
-          "unit": "decbytes"
-        }
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 28
-      },
-      "id": 8,
-      "options": {
-        "legend": {
-          "calcs": [
-            "mean",
-            "last"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum by (source, dest, src_dst) (rate(xrdhover_bytes_read_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])) / clamp_min(sum by (source, dest, src_dst) (rate(xrdhover_cpu_seconds_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[5m])), 1e-9)",
-          "legendFormat": "{{src_dst}} bytes / CPU-sec",
-          "refId": "A"
-        }
-      ],
-      "title": "Bytes per CPU-second",
       "type": "timeseries"
     },
     {
@@ -901,7 +840,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 19
       },
       "id": 103,
       "title": "Link attribution",
@@ -912,7 +851,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Where the link's bytes landed (CMS sitename). bits/s = Prom bytes/wall \u00d7 8. Stack \u2248 the link total. cms_site=unmapped means sitename was missing.",
+      "description": "**Achieved rate by CMS sitename**\n\nBits/s read, split by the sitename of the disk the redirector chose. `cms_site=unmapped` means the sitename was missing. The stack adds up to the link total.\n\nLegend: src dest cms_site",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -937,17 +876,16 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 20
       },
       "id": 11,
       "options": {
         "legend": {
           "calcs": [
-            "mean",
-            "last"
+            "mean"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true,
           "sortBy": "Last *",
           "sortDesc": true
@@ -964,7 +902,7 @@
             "uid": "${datasource}"
           },
           "expr": "(sum by (cms_site, source, dest, src_dst) (last_over_time(xrdhover_site_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))) * 8",
-          "legendFormat": "{{src_dst}} {{cms_site}}",
+          "legendFormat": "{{source}} {{dest}} {{cms_site}}",
           "refId": "A"
         }
       ],
@@ -976,71 +914,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Where a single root:// gateway fanned out. bits/s = Prom bytes/wall \u00d7 8. Stack of data_server \u2248 the link total. cms_site=unmapped means sitename was missing. These series are not ClassAd scalars.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisLabel": "bit/s",
-            "axisSoftMin": 0,
-            "drawStyle": "line",
-            "fillOpacity": 15,
-            "lineWidth": 1,
-            "showPoints": "never",
-            "stacking": {
-              "group": "A",
-              "mode": "normal"
-            }
-          },
-          "unit": "bps"
-        }
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 45
-      },
-      "id": 15,
-      "options": {
-        "legend": {
-          "calcs": [
-            "mean",
-            "last"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true,
-          "sortBy": "Last *",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "(sum by (data_server, cms_site, source, dest, src_dst) (last_over_time(xrdhover_server_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))) * 8",
-          "legendFormat": "{{src_dst}} {{data_server}} {{cms_site}}",
-          "refId": "A"
-        }
-      ],
-      "title": "Achieved rate by data server",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Completed FileSessions (Open\u2192\u2026\u2192Close) per second on the link \u2014 not live inflight, not TCP connections. rate() over 2m.",
+      "description": "**Completed FileSessions per second**\n\nSessions that finished an Open-to-close, per second, split by ok or fail. The window is 2 minutes.\n\nLegend: src dest result",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1061,17 +935,16 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 53
+        "y": 28
       },
       "id": 13,
       "options": {
         "legend": {
           "calcs": [
-            "last",
             "mean"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -1086,7 +959,7 @@
             "uid": "${datasource}"
           },
           "expr": "sum by (result, source, dest, src_dst) (rate(xrdhover_sessions_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))",
-          "legendFormat": "{{src_dst}} {{result}}",
+          "legendFormat": "{{source}} {{dest}} {{result}}",
           "refId": "A"
         }
       ],
@@ -1098,7 +971,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Same FileSessions rate split by CMS sitename (where the redirector sent the Open). cms_site=unmapped when sitename is missing.",
+      "description": "**Completed FileSessions per second by site**\n\nThe same finished-session rate, split by the CMS sitename the redirector chose and by ok or fail. `cms_site=unmapped` means the sitename was missing.\n\nLegend: src dest cms_site result",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1119,17 +992,16 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 53
+        "y": 28
       },
       "id": 14,
       "options": {
         "legend": {
           "calcs": [
-            "last",
             "mean"
           ],
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -1144,7 +1016,7 @@
             "uid": "${datasource}"
           },
           "expr": "sum by (cms_site, result, source, dest, src_dst) (rate(xrdhover_site_sessions_total{job=~\"$job\", src_dst=~\"$src_dst\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}[2m])) < 120)))",
-          "legendFormat": "{{src_dst}} {{cms_site}} {{result}}",
+          "legendFormat": "{{source}} {{dest}} {{cms_site}} {{result}}",
           "refId": "A"
         }
       ],
@@ -1278,8 +1150,8 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "xrdhover / DC27 Chirp",
-  "uid": "xrdhover-dc27-chirp",
+  "title": "XrdHover: DC27 Dashboard",
+  "uid": "xrdhover-dc27",
   "version": 1,
   "weekStart": ""
 }

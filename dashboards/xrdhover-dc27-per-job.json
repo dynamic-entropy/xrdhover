@@ -3,7 +3,10 @@
     "list": [
       {
         "builtIn": 1,
-        "datasource": {"type": "grafana", "uid": "-- Grafana --"},
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
         "enable": true,
         "hide": true,
         "iconColor": "rgba(0, 211, 255, 1)",
@@ -12,7 +15,7 @@
       }
     ]
   },
-  "description": "One series per xrdhover process on the chirp path (job=si). job_id is SOURCE__DEST__proc. host is the worker gethostname(). The fleet dashboard sums these away. Freshness is the 120s push_time join on (job, src_dst, job_id, host). CMS monitoring labels the vocms059 scrape job=si.",
+  "description": "One xrdhover process at a time: its rate, open sessions, bytes, and median read latency.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -22,22 +25,27 @@
       "icon": "dashboard",
       "keepTime": true,
       "targetBlank": false,
-      "title": "Chirp fleet",
+      "title": "XrdHover: DC27 Dashboard",
       "type": "link",
-      "url": "/d/xrdhover-dc27-chirp"
+      "url": "/d/xrdhover-dc27"
     }
   ],
   "liveNow": false,
   "panels": [
     {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
+          "color": {
+            "mode": "palette-classic"
+          },
           "custom": {
             "axisLabel": "bit/s",
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "lineWidth": 1,
             "showPoints": "never",
             "spanNulls": false
@@ -46,33 +54,57 @@
         },
         "overrides": []
       },
-      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 0},
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
       "id": 1,
       "options": {
-        "legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "right", "showLegend": true},
-        "tooltip": {"mode": "multi", "sort": "desc"}
+        "legend": {
+          "calcs": [
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "editorMode": "code",
           "expr": "(last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) * 8",
-          "legendFormat": "{{job_id}} {{host}}",
+          "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
       "title": "Achieved rate per job",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "**Achieved read rate for one job**\n\nBits/s read by one xrdhover process whose chirp is under 120s. `job_id` is source, dest, and index. `host` is the worker.\n\nLegend: src dest job_id host"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
+          "color": {
+            "mode": "palette-classic"
+          },
           "custom": {
             "axisLabel": "bit/s",
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "lineWidth": 1,
             "showPoints": "never",
             "spanNulls": false
@@ -81,15 +113,33 @@
         },
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 9},
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
       "id": 5,
       "options": {
-        "legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "right", "showLegend": true},
-        "tooltip": {"mode": "multi", "sort": "desc"}
+        "legend": {
+          "calcs": [
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "editorMode": "code",
           "expr": "(sum by (host) (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120))) * 8",
           "legendFormat": "{{host}}",
@@ -97,96 +147,188 @@
         }
       ],
       "title": "Achieved rate per worker",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "**Achieved read rate on one worker**\n\nBits/s summed for the jobs on one worker hostname, chirp under 120s."
     },
     {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
-          "custom": {"drawStyle": "line", "fillOpacity": 10, "lineWidth": 1, "showPoints": "never"},
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "showPoints": "never"
+          },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 17},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
       "id": 2,
       "options": {
-        "legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "right", "showLegend": true},
-        "tooltip": {"mode": "multi", "sort": "desc"}
+        "legend": {
+          "calcs": [
+            "last"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "editorMode": "code",
           "expr": "last_over_time(xrdhover_inflight_reads{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
-          "legendFormat": "{{job_id}} {{host}}",
+          "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
       "title": "In-flight reads per job",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "**Open FileSessions for one job**\n\nFileSessions open in that process.\n\nLegend: src dest job_id host"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
-          "custom": {"drawStyle": "line", "fillOpacity": 10, "lineWidth": 1, "showPoints": "never"},
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "showPoints": "never"
+          },
           "unit": "bytes"
         },
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 17},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 17
+      },
       "id": 3,
       "options": {
-        "legend": {"calcs": ["last"], "displayMode": "table", "placement": "right", "showLegend": true},
-        "tooltip": {"mode": "multi", "sort": "desc"}
+        "legend": {
+          "calcs": [
+            "last"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "editorMode": "code",
           "expr": "last_over_time(xrdhover_bytes_read_total{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
-          "legendFormat": "{{job_id}} {{host}}",
+          "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
       "title": "Bytes read per job",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "**Bytes read by one job**\n\nCumulative bytes that job has read. A chirp older than 120s drops off the panel.\n\nLegend: src dest job_id host"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
-          "custom": {"drawStyle": "line", "fillOpacity": 0, "lineWidth": 1, "showPoints": "never"},
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "showPoints": "never"
+          },
           "unit": "s"
         },
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 25},
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
       "id": 4,
       "options": {
-        "legend": {"calcs": ["last"], "displayMode": "table", "placement": "right", "showLegend": true},
-        "tooltip": {"mode": "multi", "sort": "desc"}
+        "legend": {
+          "calcs": [
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "editorMode": "code",
           "expr": "histogram_quantile(0.5, sum by (job_id, host, le) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)))",
-          "legendFormat": "{{job_id}} {{host}}",
+          "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
       "title": "Read-op latency p50 per job",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "**Median Read latency for one job**\n\np50 of the time from issuing a Read until it completes, for that process, over 2 minutes. Seconds. The wait for a token is left out.\n\nLegend: src dest job_id host"
     }
   ],
   "refresh": "30s",
   "schemaVersion": 39,
-  "tags": ["xrdhover", "chirp", "per-job"],
+  "tags": [
+    "xrdhover",
+    "chirp",
+    "per-job"
+  ],
   "templating": {
     "list": [
       {
@@ -201,8 +343,15 @@
         "type": "datasource"
       },
       {
-        "current": {"selected": true, "text": "si", "value": "si"},
-        "datasource": {"type": "prometheus", "uid": "${datasource}"},
+        "current": {
+          "selected": true,
+          "text": "si",
+          "value": "si"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
         "definition": "label_values(xrdhover_push_time_seconds, job)",
         "includeAll": false,
         "label": "job",
@@ -217,8 +366,15 @@
       },
       {
         "allValue": ".*",
-        "current": {"selected": true, "text": "All", "value": "$__all"},
-        "datasource": {"type": "prometheus", "uid": "${datasource}"},
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
         "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\"}, src_dst)",
         "includeAll": true,
         "label": "src_dst",
@@ -233,8 +389,15 @@
       },
       {
         "allValue": ".*",
-        "current": {"selected": true, "text": "All", "value": "$__all"},
-        "datasource": {"type": "prometheus", "uid": "${datasource}"},
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
         "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}, host)",
         "includeAll": true,
         "label": "host",
@@ -249,8 +412,15 @@
       },
       {
         "allValue": ".*",
-        "current": {"selected": true, "text": "All", "value": "$__all"},
-        "datasource": {"type": "prometheus", "uid": "${datasource}"},
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
         "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\"}, job_id)",
         "includeAll": true,
         "label": "job_id",
@@ -265,10 +435,13 @@
       }
     ]
   },
-  "time": {"from": "now-30m", "to": "now"},
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
   "timepicker": {},
   "timezone": "browser",
-  "title": "xrdhover / DC27 Chirp per job",
-  "uid": "xrdhover-dc27-chirp-per-job",
-  "version": 2
+  "title": "XrdHover: DC27 Condor Chirp Granular",
+  "uid": "xrdhover-dc27-per-job",
+  "version": 1
 }

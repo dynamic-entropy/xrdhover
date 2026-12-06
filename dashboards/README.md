@@ -6,8 +6,8 @@ dashboard definitions. The collector is the schedd node_exporter:
 
 | File | Story |
 |---|---|
-| [`xrdhover-dc27-chirp.json`](xrdhover-dc27-chirp.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, inflight vs max, hard/soft errors, open/TTFB, Read-op RTT, bytes/CPU-sec, CMS-site attribution, data-server fan-out, FileSessions **rate**. Freshness keeps the host with the newest `xrdhover_push_time_seconds` per `job_id`, and that push must be under 120s. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
-| [`xrdhover-dc27-chirp-per-job.json`](xrdhover-dc27-chirp-per-job.json) | **Chirp, one series per job** (`job_id` = `SOURCE__DEST__proc`, `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op p50. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the newest host for each `job_id`. |
+| [`xrdhover-dc27.json`](xrdhover-dc27.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, open/TTFB, Read-op RTT, CMS-site attribution, FileSessions **rate**, then inflight vs max and hard/soft errors side by side. Freshness keeps the host with the newest `xrdhover_push_time_seconds` per `job_id`, and that push must be under 120s. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
+| [`xrdhover-dc27-per-job.json`](xrdhover-dc27-per-job.json) | **Chirp, one series per job** (`job_id` = `{source}__{dest}__{index}`, for example `T2_CH_CERN__T1_US_FNAL__0`; `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op p50. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the newest host for each `job_id`. |
 
 tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
 
@@ -31,7 +31,7 @@ scalars). Summing `xrdhover_server_bytes_total` equals
 | Data server | `xrdhover_server_bytes_total`, `xrdhover_server_sessions_total`, `xrdhover_server_achieved_rate_bytes` | `data_server`, `cms_site` |
 
 The Inflight panel is live `xrdhover_inflight_reads` vs configured
-`xrdhover_max_inflight`. Legend last and max cover the selected window.
+`xrdhover_max_inflight`. The legend shows the mean over the window.
 
 ## Rates
 
@@ -45,14 +45,19 @@ is that same target sum (one dashed hold line). Query C is achieved sum.
 Query A is per-link achieved so you can see which `src_dst` is at 0.
 Do not use legend calc `sum` — that integrates one stream over time.
 
-A live job with `target_rate` 200 Mbps and `achieved_rate` 0 is still in
-the target sum and is a 0 slice of achieved. That is payload, not Grafana.
+A live job whose achieved rate is 0 is still in the target sum and is
+a 0 slice of achieved. That is payload, not Grafana.
 
 **FileSessions:** plot `rate(xrdhover_sessions_total[2m])` (link) and
 `rate(xrdhover_site_sessions_total[2m])` (CMS site). Those counters have
 stable labels (`src_dst`, `cms_site`, `result`), so `rate()` is the sessions/s
 the token bucket is chewing — not a lifetime staircase, not live inflight.
 Inflight is `xrdhover_inflight_reads`.
+
+Hard errors, soft faults, Open/TTFB, Read-op RTT,
+and the session-success stat use the same `[2m]` window and the same
+120s newest-host join. A job that has left the throughput row has left
+those panels too.
 
 The achieved-throughput panel overlays `xrdhover_target_rate_bytes` (dashed)
 next to `xrdhover_achieved_rate_bytes` (`bytes / wall`) so the hold can be
@@ -66,7 +71,8 @@ TTFB is first Read submit → first byte (token-queue wait is not included).
 
 tckestrel holds a cell rate `R` with `N` jobs at `R/N`. Those jobs share
 `run_id` / Prom `src_dst` (`SOURCE__DEST`). Each job carries a distinct
-`job_id` label (`SOURCE__DEST__k` when `N > 1`) so the samples stay separate.
+`job_id` label (`{source}__{dest}__{index}`, including index 0) so the
+samples stay separate.
 The fleet board sums them with `sum by (source, dest, src_dst)`.
 
 **Do not surface `job_id` on the fleet board.** No template variable, no
@@ -99,7 +105,7 @@ series does not draw through to now.
 
 ## Import
 
-1. Grafana → **Dashboards → New → Import** → upload `xrdhover-dc27-chirp.json` and `xrdhover-dc27-chirp-per-job.json`.
+1. Grafana → **Dashboards → New → Import** → upload `xrdhover-dc27.json` and `xrdhover-dc27-per-job.json`.
 2. Select the Prometheus datasource that scrapes the schedd `:9100`.
 3. Fleet dashboard: `job` defaults to `si`. That label is not in the `.prom` text; CMS monitoring adds it. Then `source`, `dest`, and `src_dst` (`SOURCE__DEST` link). Do **not** add `job_id`. Every timeseries `sum by (source, dest, src_dst)` (plus the panel key: class, kind, cms_site, result). Stats and the Total line `sum()` the same filter. Filter by source or dest alone, or both.
 
