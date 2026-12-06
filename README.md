@@ -114,8 +114,8 @@ Prometheus series; they live in `result.json`. FileSessions rate is PromQL
 `job_id` is unique per Condor job so N jobs on one link stay distinct
 samples. Grafana sums it away (not a variable or legend).
 
-Import [dashboards/xrdhover-dc27-chirp.json](dashboards/xrdhover-dc27-chirp.json)
-and [dashboards/xrdhover-dc27-chirp-per-job.json](dashboards/xrdhover-dc27-chirp-per-job.json)
+Import [dashboards/xrdhover-dc27.json](dashboards/xrdhover-dc27.json)
+and [dashboards/xrdhover-dc27-per-job.json](dashboards/xrdhover-dc27-per-job.json)
 into Grafana. See [dashboards/README.md](dashboards/README.md).
 
 ## Build / test / release
