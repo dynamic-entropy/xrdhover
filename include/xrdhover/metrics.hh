@@ -20,10 +20,11 @@ inline constexpr std::array<const char*, 6> kSoftFaultKinds = {
     "connection", "timeout", "tls_auth", "io", "redirect", "other",
 };
 
-// Fixed log-spaced upper bounds (seconds), 1 ms → 30 s, plus +Inf.
-// redirects_per_open reuses the same index layout with unitless values.
-inline constexpr std::array<double, 15> kLatencyBucketBounds = {
-    0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0,
+// Coarse log-spaced upper bounds (seconds), 1 ms → 30 s, plus +Inf.
+// Eight bounds keep p50/p95 usable and cut the bucket series. redirects_per_open
+// reuses the same index layout with unitless values; it is not a Prometheus series.
+inline constexpr std::array<double, 8> kLatencyBucketBounds = {
+    0.001, 0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 30.0,
 };
 
 inline constexpr size_t kHistogramBuckets = kLatencyBucketBounds.size() + 1;  // +Inf
@@ -95,8 +96,8 @@ struct MetricsSnapshot {
     std::map<std::string, uint64_t> errors_by_class;
     std::map<std::string, uint64_t> soft_faults_by_kind;
 
-    // Per disk host the gateway redirected to. Exported as xrdhover_server_*
-    // in the chirp .prom file. ClassAds stay the link totals.
+    // Per disk host the gateway redirected to. Rolled into by_cms_site and
+    // written to result.json. Not exported as Prometheus series.
     std::map<std::string, EndpointStats> by_data_server;
     std::map<std::string, SiteStats> by_cms_site;
 

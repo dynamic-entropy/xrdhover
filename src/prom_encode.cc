@@ -120,8 +120,6 @@ std::string EncodePrometheusText(const MetricsSnapshot& snap) {
     std::ostringstream o;
 
     AppendCounter(o, "xrdhover_bytes_read_total", "Total bytes read", L, snap.bytes_read_total);
-    AppendCounter(o, "xrdhover_read_ops_total", "Total read/vector-read operations", L,
-                  snap.read_ops_total);
 
     {
         const std::string ok = L + ",result=\"ok\"";
@@ -141,14 +139,9 @@ std::string EncodePrometheusText(const MetricsSnapshot& snap) {
     AppendHistogram(o, "xrdhover_ttfb_seconds",
                     "Time from first Read submit to first byte (excludes token wait)", L,
                     snap.ttfb_seconds);
-    AppendHistogram(o, "xrdhover_read_seconds",
-                    "Per-session sum of Read issue-to-complete times (excludes token wait)", L,
-                    snap.read_seconds);
     AppendHistogram(o, "xrdhover_read_op_seconds",
                     "Per-Read issue-to-complete latency (application RTT; excludes token wait)", L,
                     snap.read_op_seconds);
-    AppendHistogram(o, "xrdhover_redirects_per_open", "Redirect hop count per open", L,
-                    snap.redirects_per_open);
 
     if (!snap.errors_by_class.empty()) {
         AppendHelpType(o, "xrdhover_errors_total", "Hard session failures by classifier class",
@@ -172,19 +165,11 @@ std::string EncodePrometheusText(const MetricsSnapshot& snap) {
                    snap.inflight_reads);
     AppendGaugeU64(o, "xrdhover_max_inflight", "Configured max in-flight sessions", L,
                    snap.max_inflight);
-    AppendGauge(o, "xrdhover_cpu_seconds_total", "Process CPU time (utime+stime) in seconds", L,
-                snap.cpu_seconds_total);
-    AppendGaugeU64(o, "xrdhover_process_resident_memory_bytes", "Process RSS in bytes", L,
-                   snap.process_resident_memory_bytes);
-    AppendGauge(o, "xrdhover_wall_seconds", "Elapsed wall time of the run so far", L, snap.wall_s);
     AppendGauge(o, "xrdhover_push_time_seconds",
                 "Unix time this snapshot was encoded (drop the group if older than 300s)", L,
                 static_cast<double>(std::time(nullptr)));
 
     if (!snap.by_cms_site.empty()) {
-        AppendHelpType(o, "xrdhover_site_bytes_total",
-                       "Bytes read attributed to CMS site (unmapped uses cms_site=\"unmapped\")",
-                       "counter");
         AppendHelpType(o, "xrdhover_site_achieved_rate_bytes",
                        "Cumulative bytes/wall for this CMS site "
                        "(same definition as xrdhover_achieved_rate_bytes)",
@@ -198,7 +183,6 @@ std::string EncodePrometheusText(const MetricsSnapshot& snap) {
                 L + ",cms_site=\"" + EscapeLabel(site.cms_site) + "\"";
             const double site_rate =
                 snap.wall_s > 0.0 ? static_cast<double>(site.bytes_read) / snap.wall_s : 0.0;
-            o << "xrdhover_site_bytes_total{" << SL << "} " << site.bytes_read << '\n';
             {
                 char buf[64];
                 std::snprintf(buf, sizeof(buf), "%.9g", site_rate);
@@ -207,39 +191,6 @@ std::string EncodePrometheusText(const MetricsSnapshot& snap) {
             o << "xrdhover_site_sessions_total{" << SL << ",result=\"ok\"} " << site.sessions_ok
               << '\n';
             o << "xrdhover_site_sessions_total{" << SL << ",result=\"fail\"} " << site.sessions_fail
-              << '\n';
-        }
-    }
-
-    // One pinned root:// gateway still redirects each Open onto a disk node.
-    // These series are the fan-out. They are not folded into the link totals
-    // or the ClassAd scalars (those stay one number per job).
-    if (!snap.by_data_server.empty()) {
-        AppendHelpType(o, "xrdhover_server_bytes_total",
-                       "Bytes read from one DataServer behind the gateway", "counter");
-        AppendHelpType(o, "xrdhover_server_achieved_rate_bytes",
-                       "Cumulative bytes/wall for this DataServer "
-                       "(same definition as xrdhover_achieved_rate_bytes)",
-                       "gauge");
-        AppendHelpType(o, "xrdhover_server_sessions_total",
-                       "Completed FileSessions on this DataServer (not TCP connections)",
-                       "counter");
-        for (const auto& kv : snap.by_data_server) {
-            const EndpointStats& ep = kv.second;
-            const std::string site = ep.cms_site.empty() ? kUnmappedCmsSite : ep.cms_site;
-            const std::string DL = L + ",data_server=\"" + EscapeLabel(ep.data_server) +
-                                   "\",cms_site=\"" + EscapeLabel(site) + "\"";
-            const double server_rate =
-                snap.wall_s > 0.0 ? static_cast<double>(ep.bytes_read) / snap.wall_s : 0.0;
-            o << "xrdhover_server_bytes_total{" << DL << "} " << ep.bytes_read << '\n';
-            {
-                char buf[64];
-                std::snprintf(buf, sizeof(buf), "%.9g", server_rate);
-                o << "xrdhover_server_achieved_rate_bytes{" << DL << "} " << buf << '\n';
-            }
-            o << "xrdhover_server_sessions_total{" << DL << ",result=\"ok\"} " << ep.sessions_ok
-              << '\n';
-            o << "xrdhover_server_sessions_total{" << DL << ",result=\"fail\"} " << ep.sessions_fail
               << '\n';
         }
     }

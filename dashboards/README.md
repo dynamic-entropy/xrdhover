@@ -18,17 +18,14 @@ even when the session still completes.
 ## What Prometheus is for
 
 The live view is a **link** (`src_dst` = `SOURCE__DEST`): hold rate, inflight,
-errors, latency. One `root://` gateway still fans out onto disk nodes.
-CMS sitename and that disk host are both in the chirp `.prom` file.
-ClassAds stay the link totals (`ChirpXrdhoverBytesTotal` and the other
-scalars). Summing `xrdhover_server_bytes_total` equals
-`xrdhover_bytes_read_total`; do not add the two.
+errors, latency. CMS sitename is in the chirp `.prom` file. Disk hosts are
+on the snapshot and in `result.json`, not in the scrape. ClassAds stay the
+link totals (`ChirpXrdhoverBytesTotal` and the other scalars).
 
 | Layer | Metrics | Labels beyond the link |
 |---|---|---|
 | Link | `xrdhover_bytes_read_total`, `xrdhover_sessions_total`, `xrdhover_achieved_rate_bytes`, `xrdhover_target_rate_bytes`, `xrdhover_inflight_reads`, `xrdhover_max_inflight`, errors, histograms | none (these are the ClassAd scalars) |
-| CMS site | `xrdhover_site_bytes_total`, `xrdhover_site_sessions_total`, `xrdhover_site_achieved_rate_bytes` | `cms_site` (`unmapped` when sitename is missing) |
-| Data server | `xrdhover_server_bytes_total`, `xrdhover_server_sessions_total`, `xrdhover_server_achieved_rate_bytes` | `data_server`, `cms_site` |
+| CMS site | `xrdhover_site_sessions_total`, `xrdhover_site_achieved_rate_bytes` | `cms_site` (`unmapped` when sitename is missing) |
 
 The Inflight panel is live `xrdhover_inflight_reads` vs configured
 `xrdhover_max_inflight`. The legend shows the mean over the window.
@@ -76,7 +73,8 @@ samples stay separate.
 The fleet board sums them with `sum by (source, dest, src_dst)`.
 
 **Do not surface `job_id` on the fleet board.** No template variable, no
-`{{job_id}}` legend. The per-job dashboard is the place that splits on it.
+`{{job_id}}` legend. `job_id` stays on the series so the N files in one
+`:9100` scrape stay distinct samples. The per-job dashboard is the one that splits on it.
 
 Gauge panels only draw a group that is **fresh**: encode time
 (`xrdhover_push_time_seconds`) younger than **120s**, and only the host
@@ -107,7 +105,7 @@ series does not draw through to now.
 
 1. Grafana → **Dashboards → New → Import** → upload `xrdhover-dc27.json` and `xrdhover-dc27-per-job.json`.
 2. Select the Prometheus datasource that scrapes the schedd `:9100`.
-3. Fleet dashboard: `job` defaults to `si`. That label is not in the `.prom` text; CMS monitoring adds it. Then `source`, `dest`, and `src_dst` (`SOURCE__DEST` link). Do **not** add `job_id`. Every timeseries `sum by (source, dest, src_dst)` (plus the panel key: class, kind, cms_site, result). Stats and the Total line `sum()` the same filter. Filter by source or dest alone, or both.
+3. Fleet dashboard: `job` defaults to `si`. That label is not in the `.prom` text; CMS monitoring adds it. Then `source` and `dest`, each multi-select and independent of the other. Do **not** add `job_id` or `src_dst`. Every timeseries `sum by (source, dest, src_dst)` (plus the panel key: class, kind, cms_site, result). Stats and the Total line `sum()` the same filter. A link is the source selection crossed with the dest selection.
 
 ## Generator side
 
@@ -139,4 +137,5 @@ Defaults that bound stuck peers: `session_timeout` 60s, `connection_window` 15,
 Local results only: `--snapshot-interval` / `sinks.snapshot_interval` **15s**.
 Chirp: **30s** (ClassAd updates and `condor_chirp put` share that clock;
 node_exporter repeats the last file until the next put). The `.prom` file
-is the live record, including one series per DataServer.
+is the live record for the link and for `cms_site`. A resubmit of the same
+index overwrites `xrdhover_{job_id}.prom`.

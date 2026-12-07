@@ -38,6 +38,9 @@ TEST(PromEncode, ContainsCoreSeriesAndHistogramBuckets) {
     EXPECT_NE(text.find("result=\"fail\""), std::string::npos);
     EXPECT_NE(text.find("# TYPE xrdhover_open_seconds histogram"), std::string::npos);
     EXPECT_NE(text.find("xrdhover_open_seconds_bucket{"), std::string::npos);
+    EXPECT_NE(text.find("le=\"0.001\""), std::string::npos);
+    EXPECT_NE(text.find("le=\"30\""), std::string::npos);
+    EXPECT_EQ(text.find("le=\"0.002\""), std::string::npos);
     EXPECT_NE(text.find("le=\"+Inf\""), std::string::npos);
     EXPECT_NE(text.find("xrdhover_open_seconds_sum{"), std::string::npos);
     EXPECT_NE(text.find("xrdhover_read_op_seconds_bucket{"), std::string::npos);
@@ -49,9 +52,22 @@ TEST(PromEncode, ContainsCoreSeriesAndHistogramBuckets) {
     EXPECT_NE(text.find("xrdhover_max_inflight{"), std::string::npos);
     EXPECT_NE(text.find("xrdhover_site_sessions_total{"), std::string::npos);
     EXPECT_NE(text.find("cms_site=\"unmapped\""), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_read_ops_total"), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_read_seconds"), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_redirects_per_open"), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_cpu_seconds_total"), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_process_resident_memory_bytes"), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_wall_seconds"), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_site_bytes_total"), std::string::npos);
+    size_t open_buckets = 0;
+    for (size_t pos = 0; (pos = text.find("xrdhover_open_seconds_bucket{", pos)) != std::string::npos;
+         pos += 1) {
+        ++open_buckets;
+    }
+    EXPECT_EQ(open_buckets, xrdhover::kHistogramBuckets);
 }
 
-TEST(PromEncode, DataServerFanoutIsSeparateFromLinkTotals) {
+TEST(PromEncode, DataServerStaysOffTheScrape) {
     MetricsRegistry reg;
     reg.SetLabels("T2_CH_CERN__T1_US_FNAL", "job-1", "link", "root://eoscms.cern.ch:1094/");
     reg.SetConfigGauges(12'500'000, 16);
@@ -62,28 +78,16 @@ TEST(PromEncode, DataServerFanoutIsSeparateFromLinkTotals) {
     const auto snap = reg.Snapshot(2.0);
     EXPECT_EQ(snap.bytes_read_total, 4000u);
     EXPECT_EQ(snap.by_data_server.size(), 3u);
+    EXPECT_EQ(snap.by_cms_site.at("T2_CH_CERN").bytes_read, 4000u);
 
     const std::string text = EncodePrometheusText(snap);
-    EXPECT_NE(text.find("data_server=\"st-001.cern.ch:1095\",cms_site=\"T2_CH_CERN\""),
-              std::string::npos);
-    EXPECT_NE(text.find("data_server=\"st-002.cern.ch:1095\",cms_site=\"T2_CH_CERN\""),
-              std::string::npos);
-    EXPECT_NE(text.find("data_server=\"st-003.cern.ch:1095\",cms_site=\"unmapped\""),
-              std::string::npos);
-    EXPECT_NE(text.find("xrdhover_server_sessions_total{"), std::string::npos);
-    EXPECT_NE(text.find("xrdhover_server_achieved_rate_bytes{"), std::string::npos);
-    // One link sample. Server series are a split of that total, under their own names.
+    EXPECT_EQ(text.find("xrdhover_server_"), std::string::npos);
+    EXPECT_EQ(text.find("data_server="), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_site_bytes_total"), std::string::npos);
+    EXPECT_NE(text.find("xrdhover_site_achieved_rate_bytes{"), std::string::npos);
+    EXPECT_NE(text.find("cms_site=\"T2_CH_CERN\""), std::string::npos);
+    EXPECT_NE(text.find("cms_site=\"unmapped\""), std::string::npos);
     EXPECT_EQ(text.find("xrdhover_bytes_read_total{"), text.rfind("xrdhover_bytes_read_total{"));
-    const auto bytes_line = text.find("xrdhover_server_bytes_total{");
-    ASSERT_NE(bytes_line, std::string::npos);
-    EXPECT_NE(text.find("} 1000\n", bytes_line), std::string::npos);
-    EXPECT_NE(text.find("} 3000\n", bytes_line), std::string::npos);
-    size_t server_samples = 0;
-    for (size_t pos = 0; (pos = text.find("xrdhover_server_bytes_total{", pos)) != std::string::npos;
-         pos += 1) {
-        ++server_samples;
-    }
-    EXPECT_EQ(server_samples, 3u);
 }
 
 TEST(PromEncode, HostLabel) {
