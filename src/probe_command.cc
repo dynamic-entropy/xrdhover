@@ -139,7 +139,8 @@ int RunProbeCommand(const ProbeOptions& opts) {
         size_t n = t->files.size();
         if (opts.limit > 0 && static_cast<size_t>(opts.limit) < n) n = opts.limit;
         for (size_t i = 0; i < n; ++i) {
-            work.push_back(WorkItem{t->name, JoinUrl(t->endpoint, t->files[i])});
+            work.push_back(WorkItem{
+                t->name, JoinUrl(t->endpoint, t->files[i], wl.scitag)});
         }
     }
     if (work.empty()) {

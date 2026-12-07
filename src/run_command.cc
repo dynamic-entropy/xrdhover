@@ -62,6 +62,8 @@ void PrintDryRun(const RunConfig& cfg) {
                 cfg.session_timeout_s > 0 ? FormatDuration(cfg.session_timeout_s).c_str() : "off");
     std::printf("conn_window:    %d s (XrdCl)\n", cfg.connection_window_s);
     std::printf("seed:           %" PRIu64 "\n", cfg.seed);
+    const std::string scitag_text = cfg.scitag > 0 ? std::to_string(cfg.scitag) : "off";
+    std::printf("scitag:         %s\n", scitag_text.c_str());
     std::printf("snapshot:       %s\n", FormatDuration(cfg.snapshot_interval_s).c_str());
     std::printf("chirp_classads: %s\n", cfg.chirp_classads ? "on" : "off");
     std::printf("chirp_prom:     %s\n",
@@ -69,7 +71,8 @@ void PrintDryRun(const RunConfig& cfg) {
     std::printf("sitename_query: %s\n", cfg.sitename_query ? "on" : "off");
     std::printf("dry_run:        true (no I/O)\n");
     if (!cfg.files.empty()) {
-        std::printf("example URL:    %s\n", JoinUrl(cfg.endpoint, cfg.files.front()).c_str());
+        std::printf("example URL:    %s\n",
+                    JoinUrl(cfg.endpoint, cfg.files.front(), cfg.scitag).c_str());
     }
 }
 
@@ -135,10 +138,10 @@ int RunEngine(const RunConfig& cfg) {
                                    std::chrono::duration<double>(cfg.duration_s));
 
     XRDHOVER_LOG_INFO("run %s: duration=%s rate=%s max_inflight=%" PRIu32
-                    " pattern=%s files=%zu bucket_capacity=%s",
+                    " pattern=%s files=%zu bucket_capacity=%s scitag=%d",
                     cfg.run_id.c_str(), FormatDuration(cfg.duration_s).c_str(),
                     DescribeTargetRate(cfg).c_str(), cfg.max_inflight, PatternTypeName(cfg.pattern),
-                    cfg.files.size(), FormatBytes(capacity).c_str());
+                    cfg.files.size(), FormatBytes(capacity).c_str(), cfg.scitag);
 
     auto take_snapshot = [&] {
         const auto now = Clock::now();

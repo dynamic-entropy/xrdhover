@@ -1,5 +1,7 @@
 #include "xrdhover/run_config.hh"
 
+#include <XrdCl/XrdClURL.hh>
+
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
@@ -55,18 +57,30 @@ void ResolveRunConfig(RunConfig& cfg) {
     }
 }
 
-std::string JoinUrl(const std::string& endpoint, const std::string& path) {
-    if (path.empty()) return endpoint;
-    // Absolute root:// URL in the filelist — use as-is.
-    if (path.compare(0, 7, "root://") == 0) return path;
+std::string JoinUrl(const std::string& endpoint, const std::string& path, int scitag) {
+    std::string url;
+    if (path.empty()) {
+        url = endpoint;
+    } else if (path.compare(0, 7, "root://") == 0) {
+        // Absolute root:// URL in the filelist — use as-is.
+        url = path;
+    } else if (endpoint.empty()) {
+        url = path;
+    } else {
+        url = endpoint;
+        // Ensure exactly one trailing slash on the authority so an absolute path
+        // ("/lfs/...") becomes root://host:port//lfs/... (XRootD absolute form).
+        if (url.back() != '/') url.push_back('/');
+        url += path;
+    }
+    if (scitag < 65 || scitag > 65535) return url;
 
-    std::string ep = endpoint;
-    if (ep.empty()) return path;
-    // Ensure exactly one trailing slash on the authority so an absolute path
-    // ("/lfs/...") becomes root://host:port//lfs/... (XRootD absolute form).
-    if (ep.back() != '/') ep.push_back('/');
-    if (!path.empty() && path.front() == '/') return ep + path;
-    return ep + path;
+    XrdCl::URL parsed(url);
+    if (!parsed.IsValid()) return url;
+    if (parsed.GetParams().find("scitag.flow") != parsed.GetParams().end()) return url;
+    parsed.SetParam("scitag.flow", std::to_string(scitag));
+    const std::string tagged = parsed.GetURL();
+    return tagged.empty() ? url : tagged;
 }
 
 std::vector<std::string> LoadFileList(const std::string& path) {

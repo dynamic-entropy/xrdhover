@@ -58,3 +58,21 @@ TEST(Scheduler, SequentialDoesNotJump) {
     EXPECT_FALSE(item.session.random_offset);
     EXPECT_EQ(item.session.url, JoinUrl(cfg.endpoint, "/a"));
 }
+
+TEST(JoinUrl, SetsScitagFlowCgi) {
+    EXPECT_EQ(JoinUrl("root://h:1094/", "/p", 0), "root://h:1094//p");
+    EXPECT_EQ(JoinUrl("root://h:1094/", "/p", 196), "root://h:1094//p?scitag.flow=196");
+    EXPECT_EQ(JoinUrl("root://h:1094/", "/p?authz=abc", 196),
+              "root://h:1094//p?authz=abc&scitag.flow=196");
+    EXPECT_EQ(JoinUrl("root://h:1094/", "/p?scitag.flow=65", 196),
+              "root://h:1094//p?scitag.flow=65");
+    EXPECT_EQ(JoinUrl("root://h:1094/", "/store/scitag.flow=sample.root", 65),
+              "root://h:1094//store/scitag.flow=sample.root?scitag.flow=65");
+}
+
+TEST(Scheduler, OpenUrlCarriesScitag) {
+    RunConfig cfg = Config(PatternType::Random);
+    cfg.scitag = 196;
+    Scheduler sched(cfg);
+    EXPECT_EQ(sched.Next().session.url, "root://localhost:1094//a?scitag.flow=196");
+}

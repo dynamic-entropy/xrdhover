@@ -275,6 +275,52 @@ TEST(WorkloadSpec, ToRunConfigMapsFields) {
     EXPECT_EQ(cfg.job_id, "job-1");
     EXPECT_TRUE(cfg.chirp_classads);
     EXPECT_EQ(cfg.chirp_prom_path, "/tmp/prom");
+    EXPECT_EQ(cfg.scitag, 0);
+}
+
+TEST(WorkloadSpec, ScitagBecomesTheOpenFlow) {
+    json j = json::parse(R"({
+      "schema_version": 1,
+      "run_id": "x",
+      "duration": "30s",
+      "scitag": 196,
+      "auth": {"mode": "x509"},
+      "targets": [{
+        "name": "t0",
+        "endpoint": "root://localhost:10945/",
+        "filelist": "files.txt",
+        "target_rate": "80Mbps",
+        "read_pattern": {"read_size": "1MiB", "max_session_bytes": "8MiB", "max_inflight": 4}
+      }]
+    })");
+    const auto r = ValidateWorkloadJson(j, FixtureDir().string());
+    ASSERT_TRUE(r.ok) << (r.issues.empty() ? "" : r.issues.front().message);
+    EXPECT_EQ(r.resolved.scitag, 196);
+    EXPECT_NE(r.canonical_json.find("\"scitag\": 196"), std::string::npos);
+    const auto cfg = ToRunConfig(r.resolved, r.resolved.targets[0]);
+    EXPECT_EQ(cfg.scitag, 196);
+}
+
+TEST(WorkloadSpec, RejectsScitagOutsideTheFlowRange) {
+    for (int flow : {0, 64, 65536}) {
+        json j = json::parse(R"({
+          "schema_version": 1,
+          "run_id": "x",
+          "duration": "30s",
+          "auth": {"mode": "x509"},
+          "targets": [{
+            "name": "t0",
+            "endpoint": "root://localhost:10945/",
+            "filelist": "files.txt",
+            "target_rate": "80Mbps",
+            "read_pattern": {"read_size": "1MiB", "max_session_bytes": "8MiB", "max_inflight": 4}
+          }]
+        })");
+        j["scitag"] = flow;
+        const auto r = ValidateWorkloadJson(j, FixtureDir().string());
+        EXPECT_FALSE(r.ok) << flow;
+        EXPECT_TRUE(HasField(r, "scitag")) << flow;
+    }
 }
 
 struct InvalidCase {

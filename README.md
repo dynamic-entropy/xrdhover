@@ -9,7 +9,9 @@ tckestrel owns Condor, Rucio, filelists, and the outer fleet loop.
 
 All traffic is tagged `XRD_APPNAME=xrdhover/<version>` so server-side
 monitoring (MONIT) can identify it. If `XRD_APPNAME` is already set, that
-value is sent instead.
+value is sent instead. An optional workload field `scitag` (65–65535) is
+sent on each open as `scitag.flow`. The storage server marks the return
+packets when packet marking is configured to honor that CGI.
 
 ## Install
 

@@ -173,6 +173,7 @@ json WorkloadToCanonicalJson(const WorkloadSpec& wl) {
     j["run_id"] = wl.run_id;
     j["metrics"] = metrics;
     j["schema_version"] = wl.schema_version;
+    if (wl.scitag != 0) j["scitag"] = wl.scitag;
     j["seed"] = wl.seed;
     j["targets"] = targets;
     return j;
@@ -191,7 +192,7 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
 
     static const std::set<std::string> top_allowed = {
         "schema_version", "run_id", "duration", "seed", "auth", "targets", "client_tuning",
-        "metrics"};
+        "metrics", "scitag"};
     RejectUnknown(r, root, top_allowed, "");
 
     // schema_version
@@ -224,6 +225,20 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
     }
 
     OptionalUint(r, root, "seed", "seed", wl.seed);
+
+    if (root.contains("scitag")) {
+        const json& flow = root["scitag"];
+        if (!flow.is_number_integer()) {
+            AddIssue(r, "scitag", "must be an integer in [65, 65535]");
+        } else {
+            const auto n = flow.get<json::number_integer_t>();
+            if (n < 65 || n > 65535) {
+                AddIssue(r, "scitag", "must be an integer in [65, 65535]");
+            } else {
+                wl.scitag = static_cast<int>(n);
+            }
+        }
+    }
 
     // auth
     if (!root.contains("auth")) {
@@ -478,6 +493,7 @@ RunConfig ToRunConfig(const WorkloadSpec& wl, const TargetSpec& target) {
     cfg.chirp_prom_path = wl.metrics.prom_path;
     cfg.schema_version = wl.schema_version;
     cfg.auth_mode = wl.auth.mode;
+    cfg.scitag = wl.scitag;
     return cfg;
 }
 

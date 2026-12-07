@@ -60,6 +60,7 @@ struct WorkloadSpec {
     std::vector<TargetSpec> targets;
     ClientTuningSpec client_tuning;
     MetricsSpec metrics;
+    int scitag = 0;  // 0 = do not send scitag.flow
 };
 
 struct ValidationIssue {

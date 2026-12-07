@@ -55,6 +55,9 @@ struct RunConfig {
     std::string site_map_path;
     // Query each unique DataServer for `config sitename` (cached). Default on.
     bool sitename_query = true;
+
+    // 0 omits scitag.flow. A set value is (expId << 6) | activityId, in [65, 65535].
+    int scitag = 0;
 };
 
 const char* PatternTypeName(PatternType t);
@@ -105,7 +108,9 @@ uint64_t ComputeBucketInitial(const RunConfig& cfg);
 void ResolveRunConfig(RunConfig& cfg);
 
 // Join endpoint + path into a root:// URL.
-std::string JoinUrl(const std::string& endpoint, const std::string& path);
+// scitag in [65, 65535] is the XrdCl CGI parameter scitag.flow.
+// 0 leaves the query unchanged. An existing scitag.flow parameter is kept.
+std::string JoinUrl(const std::string& endpoint, const std::string& path, int scitag = 0);
 
 // Load one path per non-empty, non-# line.
 std::vector<std::string> LoadFileList(const std::string& path);

@@ -14,7 +14,7 @@ WorkItem Scheduler::Next() {
     ++next_file_;
     const std::string& path = cfg_.files[idx];
 
-    item.session.url = JoinUrl(cfg_.endpoint, path);
+    item.session.url = JoinUrl(cfg_.endpoint, path, cfg_.scitag);
     item.session.chunk_size = cfg_.chunk_size;
     item.session.max_bytes = cfg_.max_bytes;
     item.session.offset = 0;
