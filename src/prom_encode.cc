@@ -86,26 +86,13 @@ void AppendGaugeU64(std::ostringstream& o, const char* name, const char* help, c
     o << name << '{' << labels << "} " << value << '\n';
 }
 
+// One le="+Inf" bucket keeps the family a histogram, so a 0.6.5 file in the
+// same textfile directory still merges. The bucket equals _count. Finite
+// bounds stay on the snapshot for result.json and are not scraped.
 void AppendHistogram(std::ostringstream& o, const char* name, const char* help, const std::string& labels,
                      const HistogramSnapshot& h) {
     AppendHelpType(o, name, help, "histogram");
-
-    uint64_t cum = 0;
-    const size_t n_finite = h.bounds.size();
-    for (size_t i = 0; i < h.counts.size(); ++i) {
-        cum += h.counts[i];
-        char le[64];
-        if (i < n_finite) {
-            std::snprintf(le, sizeof(le), "%.9g", h.bounds[i]);
-        } else {
-            std::snprintf(le, sizeof(le), "+Inf");
-        }
-        o << name << "_bucket{" << labels << ",le=\"" << le << "\"} " << cum << '\n';
-    }
-    // If counts were empty, still emit +Inf 0.
-    if (h.counts.empty()) {
-        o << name << "_bucket{" << labels << ",le=\"+Inf\"} 0\n";
-    }
+    o << name << "_bucket{" << labels << ",le=\"+Inf\"} " << h.count << '\n';
 
     char sumbuf[64];
     std::snprintf(sumbuf, sizeof(sumbuf), "%.9g", h.sum);

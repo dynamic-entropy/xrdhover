@@ -674,7 +674,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "**Open and time-to-first-byte**\n\nOpen is the time from Open submit to Open complete. TTFB is the time from the first Read submit to the first byte, after the token queue. Seconds, p50 and p95, per source and dest.\n\nLegend: src dest stat quantile",
+      "description": "**Open and time-to-first-byte**\n\nOpen is the time from Open submit to Open complete. TTFB is the time from the first Read submit to the first byte, after the token queue. Mean seconds over the last 2 minutes, per source and dest.\n\nLegend: src dest",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -721,8 +721,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_open_seconds_bucket{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))))",
-          "legendFormat": "{{source}} {{dest}} open p50",
+          "expr": "sum by (source, dest, src_dst) (rate(xrdhover_open_seconds_sum{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))) / clamp_min(sum by (source, dest, src_dst) (rate(xrdhover_open_seconds_count{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))), 1e-9)",
+          "legendFormat": "{{source}} {{dest}} open",
           "refId": "A"
         },
         {
@@ -730,27 +730,9 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_open_seconds_bucket{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))))",
-          "legendFormat": "{{source}} {{dest}} open p95",
+          "expr": "sum by (source, dest, src_dst) (rate(xrdhover_ttfb_seconds_sum{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))) / clamp_min(sum by (source, dest, src_dst) (rate(xrdhover_ttfb_seconds_count{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))), 1e-9)",
+          "legendFormat": "{{source}} {{dest}} ttfb",
           "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_ttfb_seconds_bucket{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))))",
-          "legendFormat": "{{source}} {{dest}} ttfb p50",
-          "refId": "C"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_ttfb_seconds_bucket{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))))",
-          "legendFormat": "{{source}} {{dest}} ttfb p95",
-          "refId": "D"
         }
       ],
       "title": "Open / TTFB latency",
@@ -761,7 +743,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "**Per-Read issue-to-complete latency**\n\nTime from issuing a Read until that Read completes, per source and dest. Chunk serialization is included. The wait for a token is left out. Shown as avg, p50, and p95, in seconds.\n\nLegend: src dest stat quantile",
+      "description": "**Per-Read issue-to-complete latency**\n\nTime from issuing a Read until that Read completes, per source and dest. Chunk serialization is included. The wait for a token is left out. Mean seconds over the last 2 minutes.\n\nLegend: src dest",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -809,26 +791,8 @@
             "uid": "${datasource}"
           },
           "expr": "sum by (source, dest, src_dst) (rate(xrdhover_read_op_seconds_sum{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))) / clamp_min(sum by (source, dest, src_dst) (rate(xrdhover_read_op_seconds_count{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))), 1e-9)",
-          "legendFormat": "{{source}} {{dest}} rtt avg",
+          "legendFormat": "{{source}} {{dest}} rtt",
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "histogram_quantile(0.50, sum by (le, source, dest, src_dst) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))))",
-          "legendFormat": "{{source}} {{dest}} rtt p50",
-          "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, source, dest, src_dst) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]))) and ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m])) < 120))))",
-          "legendFormat": "{{source}} {{dest}} rtt p95",
-          "refId": "C"
         }
       ],
       "title": "Read-op RTT",

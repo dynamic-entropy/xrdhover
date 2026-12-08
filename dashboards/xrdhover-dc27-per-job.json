@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "One xrdhover process at a time: its rate, open sessions, bytes, and median read latency.",
+  "description": "One xrdhover process at a time: its rate, open sessions, bytes, and mean read latency.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -82,7 +82,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "(last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) * 8",
+          "expr": "(last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) * 8",
           "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
@@ -141,7 +141,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "(sum by (host) (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120))) * 8",
+          "expr": "(sum by (host) (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120))) * 8",
           "legendFormat": "{{host}}",
           "refId": "A"
         }
@@ -198,7 +198,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "last_over_time(xrdhover_inflight_reads{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
+          "expr": "last_over_time(xrdhover_inflight_reads{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
           "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
@@ -255,7 +255,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "last_over_time(xrdhover_bytes_read_total{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
+          "expr": "last_over_time(xrdhover_bytes_read_total{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)",
           "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
@@ -312,14 +312,14 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5, sum by (job_id, host, le) (rate(xrdhover_read_op_seconds_bucket{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)))",
+          "expr": "sum by (source, dest, job_id, host) (rate(xrdhover_read_op_seconds_sum{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) / clamp_min(sum by (source, dest, job_id, host) (rate(xrdhover_read_op_seconds_count{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)), 1e-9)",
           "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
-      "title": "Read-op latency p50 per job",
+      "title": "Read-op latency mean per job",
       "type": "timeseries",
-      "description": "**Median Read latency for one job**\n\np50 of the time from issuing a Read until it completes, for that process, over 2 minutes. Seconds. The wait for a token is left out.\n\nLegend: src dest job_id host"
+      "description": "**Mean Read latency for one job**\n\nMean of the time from issuing a Read until it completes, for that process, over 2 minutes. Seconds. The wait for a token is left out.\n\nLegend: src dest job_id host"
     }
   ],
   "refresh": "30s",
@@ -375,16 +375,17 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\"}, src_dst)",
+        "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\"}, source)",
         "includeAll": true,
-        "label": "src_dst",
+        "label": "source",
         "multi": true,
-        "name": "src_dst",
+        "name": "source",
         "query": {
-          "query": "label_values(xrdhover_push_time_seconds{job=~\"$job\"}, src_dst)",
+          "query": "label_values(xrdhover_push_time_seconds{job=~\"$job\"}, source)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,
+        "sort": 1,
         "type": "query"
       },
       {
@@ -398,13 +399,37 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}, host)",
+        "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\"}, dest)",
+        "includeAll": true,
+        "label": "dest",
+        "multi": true,
+        "name": "dest",
+        "query": {
+          "query": "label_values(xrdhover_push_time_seconds{job=~\"$job\"}, dest)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}, host)",
         "includeAll": true,
         "label": "host",
         "multi": true,
         "name": "host",
         "query": {
-          "query": "label_values(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\"}, host)",
+          "query": "label_values(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}, host)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,
@@ -421,13 +446,13 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\"}, job_id)",
+        "definition": "label_values(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\"}, job_id)",
         "includeAll": true,
         "label": "job_id",
         "multi": true,
         "name": "job_id",
         "query": {
-          "query": "label_values(xrdhover_push_time_seconds{job=~\"$job\", src_dst=~\"$src_dst\", host=~\"$host\"}, job_id)",
+          "query": "label_values(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\"}, job_id)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,

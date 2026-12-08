@@ -6,8 +6,8 @@ dashboard definitions. The collector is the schedd node_exporter:
 
 | File | Story |
 |---|---|
-| [`xrdhover-dc27.json`](xrdhover-dc27.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, open/TTFB, Read-op RTT, CMS-site attribution, FileSessions **rate**, then inflight vs max and hard/soft errors side by side. Freshness keeps the host with the newest `xrdhover_push_time_seconds` per `job_id`, and that push must be under 120s. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
-| [`xrdhover-dc27-per-job.json`](xrdhover-dc27-per-job.json) | **Chirp, one series per job** (`job_id` = `{source}__{dest}__{index}`, for example `T2_CH_CERN__T1_US_FNAL__0`; `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op p50. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the newest host for each `job_id`. |
+| [`xrdhover-dc27.json`](xrdhover-dc27.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, open/TTFB mean, Read-op mean, CMS-site attribution, FileSessions **rate**, then inflight vs max and hard/soft errors side by side. Freshness keeps the host with the newest `xrdhover_push_time_seconds` per `job_id`, and that push must be under 120s. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
+| [`xrdhover-dc27-per-job.json`](xrdhover-dc27-per-job.json) | **Chirp, one series per job** (`job_id` = `{source}__{dest}__{index}`, for example `T2_CH_CERN__T1_US_FNAL__0`; `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op mean. `source` and `dest` are independent multi-selects, then `host` and `job_id`. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the newest host for each `job_id`. |
 
 tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
 
@@ -24,7 +24,7 @@ link totals (`ChirpXrdhoverBytesTotal` and the other scalars).
 
 | Layer | Metrics | Labels beyond the link |
 |---|---|---|
-| Link | `xrdhover_bytes_read_total`, `xrdhover_sessions_total`, `xrdhover_achieved_rate_bytes`, `xrdhover_target_rate_bytes`, `xrdhover_inflight_reads`, `xrdhover_max_inflight`, errors, histograms | none (these are the ClassAd scalars) |
+| Link | `xrdhover_bytes_read_total`, `xrdhover_sessions_total`, `xrdhover_achieved_rate_bytes`, `xrdhover_target_rate_bytes`, `xrdhover_inflight_reads`, `xrdhover_max_inflight`, errors, open/TTFB/read-op `_sum` and `_count` | none (these are the ClassAd scalars) |
 | CMS site | `xrdhover_site_sessions_total`, `xrdhover_site_achieved_rate_bytes` | `cms_site` (`unmapped` when sitename is missing) |
 
 The Inflight panel is live `xrdhover_inflight_reads` vs configured
@@ -61,8 +61,11 @@ next to `xrdhover_achieved_rate_bytes` (`bytes / wall`) so the hold can be
 compared to the token-bucket refill. Series are labeled `src_dst`
 (`SOURCE__DEST`).
 
-Read-op RTT is `xrdhover_read_op_seconds` (issue→complete per Read; not ICMP).
-TTFB is first Read submit → first byte (token-queue wait is not included).
+Read-op, open, and TTFB panels draw the mean, `rate(_sum[2m]) / rate(_count[2m])`.
+Read-op is issue→complete per Read (not ICMP). TTFB is first Read submit →
+first byte (token-queue wait is not included). The scrape keeps one
+`le="+Inf"` bucket so the family stays a histogram. Percentiles stay in
+`result.json`.
 
 ## `job_id` (not a fleet-board dimension)
 
@@ -106,6 +109,7 @@ series does not draw through to now.
 1. Grafana → **Dashboards → New → Import** → upload `xrdhover-dc27.json` and `xrdhover-dc27-per-job.json`.
 2. Select the Prometheus datasource that scrapes the schedd `:9100`.
 3. Fleet dashboard: `job` defaults to `si`. That label is not in the `.prom` text; CMS monitoring adds it. Then `source` and `dest`, each multi-select and independent of the other. Do **not** add `job_id` or `src_dst`. Every timeseries `sum by (source, dest, src_dst)` (plus the panel key: class, kind, cms_site, result). Stats and the Total line `sum()` the same filter. A link is the source selection crossed with the dest selection.
+4. Per-job dashboard: the same `source` and `dest` multi-selects, then `host` and `job_id`. Both narrow from the chosen source and dest.
 
 ## Generator side
 

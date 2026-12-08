@@ -37,13 +37,17 @@ TEST(PromEncode, ContainsCoreSeriesAndHistogramBuckets) {
     EXPECT_NE(text.find("result=\"ok\""), std::string::npos);
     EXPECT_NE(text.find("result=\"fail\""), std::string::npos);
     EXPECT_NE(text.find("# TYPE xrdhover_open_seconds histogram"), std::string::npos);
-    EXPECT_NE(text.find("xrdhover_open_seconds_bucket{"), std::string::npos);
-    EXPECT_NE(text.find("le=\"0.001\""), std::string::npos);
-    EXPECT_NE(text.find("le=\"30\""), std::string::npos);
-    EXPECT_EQ(text.find("le=\"0.002\""), std::string::npos);
+    EXPECT_NE(text.find("# TYPE xrdhover_ttfb_seconds histogram"), std::string::npos);
+    EXPECT_NE(text.find("# TYPE xrdhover_read_op_seconds histogram"), std::string::npos);
     EXPECT_NE(text.find("le=\"+Inf\""), std::string::npos);
+    EXPECT_EQ(text.find("le=\"0.001\""), std::string::npos);
+    EXPECT_EQ(text.find("le=\"30\""), std::string::npos);
     EXPECT_NE(text.find("xrdhover_open_seconds_sum{"), std::string::npos);
-    EXPECT_NE(text.find("xrdhover_read_op_seconds_bucket{"), std::string::npos);
+    EXPECT_NE(text.find("xrdhover_open_seconds_count{"), std::string::npos);
+    EXPECT_NE(text.find("xrdhover_ttfb_seconds_sum{"), std::string::npos);
+    EXPECT_NE(text.find("xrdhover_ttfb_seconds_count{"), std::string::npos);
+    EXPECT_NE(text.find("xrdhover_read_op_seconds_sum{"), std::string::npos);
+    EXPECT_NE(text.find("xrdhover_read_op_seconds_count{"), std::string::npos);
     EXPECT_NE(text.find("class=\"timeout\""), std::string::npos);
     EXPECT_NE(text.find("xrdhover_target_rate_bytes{"), std::string::npos);
     EXPECT_NE(text.find("xrdhover_achieved_rate_bytes{"), std::string::npos);
@@ -59,12 +63,17 @@ TEST(PromEncode, ContainsCoreSeriesAndHistogramBuckets) {
     EXPECT_EQ(text.find("xrdhover_process_resident_memory_bytes"), std::string::npos);
     EXPECT_EQ(text.find("xrdhover_wall_seconds"), std::string::npos);
     EXPECT_EQ(text.find("xrdhover_site_bytes_total"), std::string::npos);
-    size_t open_buckets = 0;
-    for (size_t pos = 0; (pos = text.find("xrdhover_open_seconds_bucket{", pos)) != std::string::npos;
-         pos += 1) {
-        ++open_buckets;
-    }
-    EXPECT_EQ(open_buckets, xrdhover::kHistogramBuckets);
+    auto bucket_lines = [](const std::string& body, const char* name) {
+        size_t n = 0;
+        const std::string needle = std::string(name) + "_bucket{";
+        for (size_t pos = 0; (pos = body.find(needle, pos)) != std::string::npos; pos += 1) {
+            ++n;
+        }
+        return n;
+    };
+    EXPECT_EQ(bucket_lines(text, "xrdhover_open_seconds"), 1u);
+    EXPECT_EQ(bucket_lines(text, "xrdhover_ttfb_seconds"), 1u);
+    EXPECT_EQ(bucket_lines(text, "xrdhover_read_op_seconds"), 1u);
 }
 
 TEST(PromEncode, DataServerStaysOffTheScrape) {

@@ -111,8 +111,9 @@ Prometheus text (`.prom`) and ClassAd gauges. Scrape
 `xrdhover_inflight_reads` vs `xrdhover_max_inflight`. CMS-site attribution
 is `xrdhover_site_*` (`cms_site`, including `unmapped`). Disk hosts are not
 Prometheus series; they live in `result.json`. FileSessions rate is PromQL
-`rate(xrdhover_sessions_total[2m])`. Per-Read RTT is
-`xrdhover_read_op_seconds` (issue→complete; token wait is not included).
+`rate(xrdhover_sessions_total[2m])`. Open, TTFB, and per-Read latency are
+`_sum` and `_count` (the mean is `rate(_sum)/rate(_count)`; token wait is
+not included). Percentiles stay in `result.json`.
 `job_id` is unique per Condor job so N jobs on one link stay distinct
 samples. Grafana sums it away (not a variable or legend).
 
