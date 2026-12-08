@@ -7,10 +7,24 @@
 #include <gtest/gtest.h>
 
 using xrdhover::ComputeBucketCapacity;
+using xrdhover::ComputeBucketRefill;
 using xrdhover::ComputeOpBytes;
 using xrdhover::ResolveRunConfig;
 using xrdhover::RunConfig;
 using xrdhover::TokenBucket;
+
+TEST(BucketRefill, TwoPercentAboveConfiguredRate) {
+    RunConfig cfg;
+    cfg.target_rate_bytes_per_s = 12500000;  // 100 Mbps, the 0.1 Gbps job
+    EXPECT_EQ(ComputeBucketRefill(cfg), 12750000u);
+    EXPECT_EQ(ComputeBucketCapacity(cfg), 250000000u);
+}
+
+TEST(BucketRefill, UncappedStaysUncapped) {
+    RunConfig cfg;
+    cfg.target_rate_bytes_per_s = 0;
+    EXPECT_EQ(ComputeBucketRefill(cfg), 0u);
+}
 
 TEST(BucketCapacity, TwentySecondsOfTargetRate) {
     RunConfig cfg;

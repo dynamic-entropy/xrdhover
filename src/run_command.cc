@@ -88,7 +88,7 @@ int RunEngine(const RunConfig& cfg) {
 
     // Twenty seconds of target_rate, starting at one Read. Refill is that rate.
     const uint64_t capacity = ComputeBucketCapacity(cfg);
-    TokenBucket bucket(cfg.target_rate_bytes_per_s, capacity, ComputeBucketInitial(cfg));
+    TokenBucket bucket(ComputeBucketRefill(cfg), capacity, ComputeBucketInitial(cfg));
     InFlightSemaphore inflight(cfg.max_inflight);
     Scheduler sched(cfg);
 

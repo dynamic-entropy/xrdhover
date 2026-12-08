@@ -37,6 +37,15 @@ uint64_t ComputeBucketCapacity(const RunConfig& cfg) {
     return cfg.target_rate_bytes_per_s * kBucketCapacitySec;
 }
 
+uint64_t ComputeBucketRefill(const RunConfig& cfg) {
+    // 102% of target_rate. The gauge still reports target_rate_bytes_per_s.
+    constexpr uint64_t kRefillPercent = 102;
+    const uint64_t rate = cfg.target_rate_bytes_per_s;
+    if (rate == 0) return 0;
+    if (rate > UINT64_MAX / kRefillPercent) return UINT64_MAX;
+    return (rate * kRefillPercent + 50) / 100;
+}
+
 uint64_t ComputeBucketInitial(const RunConfig& cfg) {
     if (cfg.target_rate_bytes_per_s == 0) return 0;
     const bool may_vector =

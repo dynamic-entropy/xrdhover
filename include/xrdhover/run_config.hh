@@ -100,6 +100,9 @@ uint64_t ComputeOpBytes(const RunConfig& cfg, bool use_vector);
 // Token-bucket capacity: twenty seconds of target_rate. 0 when the rate is 0.
 uint64_t ComputeBucketCapacity(const RunConfig& cfg);
 
+// Token-bucket refill. 0 when the rate is 0.
+uint64_t ComputeBucketRefill(const RunConfig& cfg);
+
 // Opening credit: one Read. 0 when the rate is 0.
 uint64_t ComputeBucketInitial(const RunConfig& cfg);
 
