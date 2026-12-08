@@ -168,6 +168,8 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
         self_keep_ = shared_from_this();
         buffer_.resize(OpBytes());
         t_start_ = Clock::now();
+        // One deadline for this Open..Close. Stat, Read, Close, and token-bucket
+        // waits do not extend it.
         ArmOpDeadline();
         ++pending_cbs_;
         XrdCl::XRootDStatus st =
@@ -268,6 +270,7 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
         if (!completed_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
             return;
         }
+        DisarmOpDeadline();
         if (on_done_) {
             FileSessionDone cb = std::move(on_done_);
             cb(result_);
@@ -293,7 +296,6 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
         if (close_requested_) return;
         close_requested_ = true;
         ++pending_cbs_;
-        ArmOpDeadline();
         XrdCl::XRootDStatus s = file_.Close(&close_handler_);
         if (s.IsOK()) return;
         --pending_cbs_;
@@ -405,7 +407,6 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
             return;
         }
         ++pending_cbs_;
-        ArmOpDeadline();
         XrdCl::XRootDStatus s = file_.Stat(/*force=*/true, &stat_handler_);
         if (!s.IsOK()) {
             --pending_cbs_;
@@ -490,7 +491,6 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
         if (ops_ == 0) t_first_issue_ = t_issue_;
         XrdCl::XRootDStatus s;
         ++pending_cbs_;
-        ArmOpDeadline();
         if (opts_.vector_chunks > 0) {
             XrdCl::ChunkList chunks;
             char* buf = buffer_.data();
@@ -576,8 +576,7 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
         if (pacing_.on_read_op) pacing_.on_read_op(lat / 1000.0);
         requested_ = 0;
 
-        if (pacing_.paced && remaining_ > 0 && pacing_.on_ready) {
-            DisarmOpDeadline();
+        if (pacing_.paced && remaining_ > 0 && pacing_.on_ready && !timed_out_) {
             auto self = shared_from_this();
             lock.unlock();
             pacing_.on_ready(std::move(self));

@@ -19,8 +19,8 @@ struct FileSessionOptions {
     uint16_t vector_chunks = 0;     // >0: issue VectorReads of N chunks per op
     bool random_offset = false;     // one random window start, then contiguous reads
     uint64_t offset_seed = 0;       // seeds the one-shot offset RNG
-    // Per-op wall clock (0 = disabled). Re-armed on each XrdCl submit so token
-    // wait does not count. A shared watchdog aborts via Close.
+    // Open..Close wall clock (0 = disabled). Armed once at Open. Token-bucket
+    // waits count. A shared watchdog aborts via Close.
     double wall_timeout_s = 0.0;
 };
 
