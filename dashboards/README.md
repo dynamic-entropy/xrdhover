@@ -32,6 +32,8 @@ The Inflight panel is live `xrdhover_inflight_reads` vs configured
 
 ## Rates
 
+Time-series panels use the **Bin** dropdown: Auto (default, floor 1m), 1m, 5m, or 15m. Each point is `avg_over_time` of that panel's query over Grafana's step (`$__interval`), sampled every 30 seconds inside the bin. A 1-minute bin is the average of two scrapes. The line holds flat across the bin. The per-link achieved series and the CMS-site series use `sum_over_time` divided by the number of 30-second steps in the bin, so a site missing from part of the bin counts as zero and the site stack equals the link. Stats stay on the latest sample. `rate(...[2m])` and the 120-second freshness join stay inside that average. The 120-second check applies to each 30-second sample. A bin that still contains one fresh sample keeps the series, so the line can stay up for one bin after the check has failed.
+
 **Bytes / hold:** use the gauges `xrdhover_achieved_rate_bytes` and
 `xrdhover_site_achieved_rate_bytes` (`bytes / wall`). Do **not** prefer
 `rate(*_bytes_total)` — a series that idles makes PromQL `rate()` noisy.
@@ -90,15 +92,18 @@ read 13 Gbps while 30 indexes still had the old host). Freshness on
 `push_time` alone is not enough — an instant gauge selector still drops
 that job from the `sum` when one scrape is missed (Target 600→500 Mbps
 for a single step). `or vector(0)` is only the all-jobs-idle floor;
-it is not those one-job dips. After the last snapshot ages out (or the
-`.prom` file is removed), series go to 0.
+it is not those one-job dips. Each sample drops a group once its encode
+is 120s old, or once the `.prom` file is removed. A bin that still
+contains one fresh sample keeps the series. The series leaves on the
+following bin.
 120s is past `sinks.snapshot_interval` (**30s** when chirp is set) plus a
 missed scrape. A 5m/300s window kept one-shot series in Target until they
 overlapped late starters (3.77→3.98→3.78 Gbps). A 30s lookback is one
 chirp period, so one late put drops that job for a step.
 On clean exit chirp **removes** the `.prom` file
 (do not leave a zeroed target).
-`condor_rm` / crash leaves the last file. Freshness drops those after 120s.
+`condor_rm` / crash leaves the last file. Each sample drops those after 120s.
+The drawn bin can keep them until the next bin.
 Stat queries use `… or vector(0)` at each step and Grafana calc **last**
 (not lastNotNull): a range window would otherwise keep the last live rate
 for the whole dashboard interval. Throughput `spanNulls` is off so a dead
