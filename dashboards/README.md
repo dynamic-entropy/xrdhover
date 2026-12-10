@@ -93,9 +93,9 @@ read 13 Gbps while 30 indexes still had the old host). Freshness on
 that job from the `sum` when one scrape is missed (Target 600→500 Mbps
 for a single step). `or vector(0)` is only the all-jobs-idle floor;
 it is not those one-job dips. Each sample drops a group once its encode
-is 120s old, or once the `.prom` file is removed. A bin that still
-contains one fresh sample keeps the series. The series leaves on the
-following bin.
+is 120s old. Removing the `.prom` file stops new encodes; the group
+stays until that last encode is 120s old. A bin that still contains one
+fresh sample keeps the series. The series leaves on the following bin.
 120s is past `sinks.snapshot_interval` (**30s** when chirp is set) plus a
 missed scrape. A 5m/300s window kept one-shot series in Target until they
 overlapped late starters (3.77→3.98→3.78 Gbps). A 30s lookback is one
