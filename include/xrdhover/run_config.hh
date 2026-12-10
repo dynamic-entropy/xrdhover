@@ -40,8 +40,7 @@ struct RunConfig {
     bool write_results = true;  // --no-results disables FileSink
     std::string target = "default";  // label; single-target CLI
 
-    // Chirp — condor_chirp ClassAd updates + .prom file transfer.
-    bool chirp_classads = false;        // set_job_attr for control-loop scalars
+    // Chirp — condor_chirp put of the .prom file. No ClassAd updates.
     std::string chirp_prom_path;        // remote dir on AP for .prom files (empty = disabled)
     std::string chirp_binary;           // explicit path (empty = auto-discover)
 

@@ -293,7 +293,7 @@ ValidateResult ValidateWorkloadJson(const json& root, const std::string& workloa
         }
     }
 
-    // metrics (optional). prom_path enables ClassAd chirps; there is no classads field.
+    // metrics (optional). prom_path enables the .prom put. There is no classads field.
     if (root.contains("metrics")) {
         if (!root["metrics"].is_object()) {
             AddIssue(r, "metrics", "must be an object");
@@ -489,7 +489,6 @@ RunConfig ToRunConfig(const WorkloadSpec& wl, const TargetSpec& target) {
     cfg.job_id = wl.metrics.job_id;
     cfg.write_results = false;
     cfg.target = target.name;
-    cfg.chirp_classads = !wl.metrics.prom_path.empty();
     cfg.chirp_prom_path = wl.metrics.prom_path;
     cfg.schema_version = wl.schema_version;
     cfg.auth_mode = wl.auth.mode;

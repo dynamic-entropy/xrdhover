@@ -65,7 +65,6 @@ void PrintDryRun(const RunConfig& cfg) {
     const std::string scitag_text = cfg.scitag > 0 ? std::to_string(cfg.scitag) : "off";
     std::printf("scitag:         %s\n", scitag_text.c_str());
     std::printf("snapshot:       %s\n", FormatDuration(cfg.snapshot_interval_s).c_str());
-    std::printf("chirp_classads: %s\n", cfg.chirp_classads ? "on" : "off");
     std::printf("chirp_prom:     %s\n",
                 cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());
     std::printf("sitename_query: %s\n", cfg.sitename_query ? "on" : "off");
@@ -114,14 +113,11 @@ int RunEngine(const RunConfig& cfg) {
     } soft_fault_guard;
 
     std::unique_ptr<ChirpSink> chirp;
-    if (cfg.chirp_classads || !cfg.chirp_prom_path.empty()) {
+    if (!cfg.chirp_prom_path.empty()) {
         chirp = std::make_unique<ChirpSink>(
-            cfg.chirp_binary, cfg.chirp_prom_path, cfg.chirp_classads,
-            cfg.run_id, job_id);
+            cfg.chirp_binary, cfg.chirp_prom_path, cfg.run_id, job_id);
         if (chirp->Available()) {
-            XRDHOVER_LOG_INFO("chirp: classads=%s prom=%s",
-                             cfg.chirp_classads ? "on" : "off",
-                             cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());
+            XRDHOVER_LOG_INFO("chirp: prom=%s", cfg.chirp_prom_path.c_str());
         } else {
             XRDHOVER_LOG_WARN("chirp: condor_chirp not found; chirp sink disabled");
             chirp.reset();
@@ -367,8 +363,7 @@ int RunEngine(const RunConfig& cfg) {
     if (cfg.target_rate_bytes_per_s) {
         std::printf("target:         %s\n", DescribeTargetRate(cfg).c_str());
     }
-    if (chirp) std::printf("chirp:          classads=%s prom=%s\n",
-                           cfg.chirp_classads ? "on" : "off",
+    if (chirp) std::printf("chirp:          prom=%s\n",
                            cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());
     if (!final_snap.errors_by_class.empty()) {
         std::printf("errors:\n");

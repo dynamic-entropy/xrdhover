@@ -7,11 +7,9 @@
 
 namespace xrdhover {
 
-// Publishes metrics via condor_chirp:
-//   - set_job_attr: immediate ClassAd updates for control-loop scalars
-//     (achieved rate, bytes, sessions, errors, inflight, wall/cpu time).
-//   - put: full Prometheus text exposition file to a remote directory on
-//     the access point (for node_exporter textfile collector).
+// Publishes metrics via condor_chirp put: the Prometheus text file in a
+// directory on the access point (node_exporter textfile collector). The
+// control loop reads that file. There is no set_job_attr.
 //
 // Degrades gracefully: if condor_chirp is not found (local dev runs,
 // non-Condor execution), all calls become no-ops.
@@ -45,10 +43,9 @@ class ChirpSink {
 public:
     // chirp_binary: explicit path to condor_chirp (empty = auto-discover).
     // prom_remote_dir: AP directory for .prom files (empty = prom disabled).
-    // classads: enable set_job_attr for control-loop scalars.
     // run_id / job_id: used to construct the .prom filename.
     ChirpSink(std::string chirp_binary, std::string prom_remote_dir,
-              bool classads, std::string run_id, std::string job_id);
+              std::string run_id, std::string job_id);
 
     ChirpSink(const ChirpSink&) = delete;
     ChirpSink& operator=(const ChirpSink&) = delete;
@@ -56,22 +53,18 @@ public:
     // Called every snapshot_interval from the timer thread.
     void Push(const MetricsSnapshot& snap);
 
-    // Called on clean exit: push final snapshot with zeroed rate/inflight,
-    // then remove the remote .prom file.
+    // Called on clean exit: write the final snapshot and leave the file.
+    // tckestrel deletes it after the job leaves the queue, so the setup
+    // check can still read bytes.
     void Finish(const MetricsSnapshot& final_snap);
 
     bool Available() const { return !chirp_binary_.empty(); }
 
 private:
     bool RunChirp(const char* const argv[], int argc) const;
-    bool SetAttr(const char* name, const std::string& value) const;
-    bool SetAttr(const char* name, double value) const;
-    bool SetAttr(const char* name, uint64_t value) const;
-    bool SetAttr(const char* name, uint32_t value) const;
     bool PutFile(const std::string& remote_path, const std::string& body) const;
     bool RemoveFile(const std::string& remote_path) const;
 
-    void PushClassAds(const MetricsSnapshot& snap) const;
     void PushPromFile(const MetricsSnapshot& snap);
 
     static std::string DiscoverChirpBinary();
@@ -80,7 +73,6 @@ private:
     std::string prom_remote_path_;
     std::string legacy_remote_path_;
     bool legacy_removed_ = false;
-    bool classads_ = true;
 };
 
 }  // namespace xrdhover

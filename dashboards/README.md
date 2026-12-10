@@ -73,7 +73,7 @@ first byte (token-queue wait is not included). The scrape keeps one
 
 tckestrel holds a cell rate `R` with `N` jobs at `R/N`. Those jobs share
 `run_id` / Prom `src_dst` (`SOURCE__DEST`). Each job carries a distinct
-`job_id` label (`{source}__{dest}__{index}`, including index 0) so the
+`job_id` label (`{source}__{dest}__{campaign_id}__{index}`, including index 0) so the
 samples stay separate.
 The fleet board sums them with `sum by (source, dest, src_dst)`.
 
@@ -100,9 +100,9 @@ fresh sample keeps the series. The series leaves on the following bin.
 missed scrape. A 5m/300s window kept one-shot series in Target until they
 overlapped late starters (3.77→3.98→3.78 Gbps). A 30s lookback is one
 chirp period, so one late put drops that job for a step.
-On clean exit chirp **removes** the `.prom` file
-(do not leave a zeroed target).
-`condor_rm` / crash leaves the last file. Each sample drops those after 120s.
+On clean exit the `.prom` file stays. tckestrel deletes it once the job
+has left the queue. `condor_rm` / crash leaves the last file as well.
+Each sample drops those after 120s.
 The drawn bin can keep them until the next bin.
 Stat queries use `… or vector(0)` at each step and Grafana calc **last**
 (not lastNotNull): a range window would otherwise keep the last live rate
@@ -123,9 +123,9 @@ series does not draw through to now.
 ./build/xrdhover run workloads/example.json --skip-auth-check
 ```
 
-Set `sinks.chirp.prom_path` to the textfile directory and
-`sinks.chirp.classads` to true. node_exporter on the schedd serves those
-files on `:9100`.
+Set `metrics.prom_path` to the textfile directory. node_exporter on the
+schedd serves those files on `:9100`. The control loop reads the same
+files. There is no ClassAd chirp.
 
 Soft-fault counting reads XrdCl Error lines and skips the `App` topic,
 which is xrdhover's own. The level is Error when `XRD_LOGLEVEL` is unset;
@@ -144,7 +144,8 @@ Defaults that bound stuck peers: `session_timeout` 60s, `connection_window` 15,
 `connection_retry` 2 (XrdCl ConnectionWindow default is 120).
 
 Local results only: `--snapshot-interval` / `sinks.snapshot_interval` **15s**.
-Chirp: **30s** (ClassAd updates and `condor_chirp put` share that clock;
-node_exporter repeats the last file until the next put). The `.prom` file
-is the live record for the link and for `cms_site`. A resubmit of the same
-index overwrites `xrdhover_{job_id}.prom`.
+Chirp: **30s** (`condor_chirp put` of the `.prom` file; node_exporter
+repeats the last file until the next put). The `.prom` file is the live
+record for the link, for `cms_site`, and for the control loop. A resubmit
+of the same index overwrites `xrdhover_{job_id}.prom`. A clean exit leaves
+that file; tckestrel deletes it once the job has left the queue.

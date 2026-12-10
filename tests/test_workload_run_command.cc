@@ -155,7 +155,6 @@ TEST(WorkloadRunCommand, SingleTargetMapsConfig) {
     EXPECT_DOUBLE_EQ(seen.snapshot_interval_s, 5.0);
     EXPECT_EQ(seen.job_id, "job-x");
     EXPECT_FALSE(seen.write_results);
-    EXPECT_TRUE(seen.chirp_classads);
     EXPECT_EQ(seen.chirp_prom_path, "/prom");
     EXPECT_FALSE(seen.dry_run);
     fs::remove_all(dir);

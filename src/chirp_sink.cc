@@ -3,12 +3,9 @@
 #include "xrdhover/log.hh"
 #include "xrdhover/prom_encode.hh"
 
-#include <array>
 #include <cerrno>
 #include <chrono>
-#include <cinttypes>
 #include <csignal>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
@@ -123,8 +120,7 @@ std::string ChirpSink::DiscoverChirpBinary() {
 }
 
 ChirpSink::ChirpSink(std::string chirp_binary, std::string prom_remote_dir,
-                       bool classads, std::string run_id, std::string job_id)
-    : classads_(classads) {
+                       std::string run_id, std::string job_id) {
     chirp_binary_ = chirp_binary.empty() ? DiscoverChirpBinary() : std::move(chirp_binary);
     if (chirp_binary_.empty()) return;
 
@@ -139,27 +135,6 @@ ChirpSink::ChirpSink(std::string chirp_binary, std::string prom_remote_dir,
 bool ChirpSink::RunChirp(const char* const argv[], int argc) const {
     if (chirp_binary_.empty()) return false;
     return SpawnChirp(chirp_binary_, argv, argc);
-}
-
-bool ChirpSink::SetAttr(const char* name, const std::string& value) const {
-    const char* argv[] = {"set_job_attr", name, value.c_str()};
-    return RunChirp(argv, 3);
-}
-
-bool ChirpSink::SetAttr(const char* name, double value) const {
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), "%.6g", value);
-    return SetAttr(name, std::string(buf));
-}
-
-bool ChirpSink::SetAttr(const char* name, uint64_t value) const {
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), "%" PRIu64, value);
-    return SetAttr(name, std::string(buf));
-}
-
-bool ChirpSink::SetAttr(const char* name, uint32_t value) const {
-    return SetAttr(name, static_cast<uint64_t>(value));
 }
 
 bool ChirpSink::PutFile(const std::string& remote_path, const std::string& body) const {
@@ -200,23 +175,6 @@ bool ChirpSink::RemoveFile(const std::string& remote_path) const {
     return RunChirp(argv, 2);
 }
 
-void ChirpSink::PushClassAds(const MetricsSnapshot& snap) const {
-    SetAttr("ChirpXrdhoverAchievedRate", snap.achieved_rate_bytes);
-    SetAttr("ChirpXrdhoverTargetRate", snap.target_rate_bytes);
-    SetAttr("ChirpXrdhoverBytesTotal", snap.bytes_read_total);
-    SetAttr("ChirpXrdhoverSessionsOk", snap.sessions_ok);
-    SetAttr("ChirpXrdhoverSessionsFail", snap.sessions_fail);
-    uint64_t errors_total = 0;
-    for (const auto& e : snap.errors_by_class) errors_total += e.second;
-    SetAttr("ChirpXrdhoverErrorsTotal", errors_total);
-    uint64_t soft_faults = 0;
-    for (const auto& f : snap.soft_faults_by_kind) soft_faults += f.second;
-    SetAttr("ChirpXrdhoverSoftFaults", soft_faults);
-    SetAttr("ChirpXrdhoverInflight", snap.inflight_reads);
-    SetAttr("ChirpXrdhoverWallS", snap.wall_s);
-    SetAttr("ChirpXrdhoverCpuS", snap.cpu_seconds_total);
-}
-
 void ChirpSink::PushPromFile(const MetricsSnapshot& snap) {
     if (prom_remote_path_.empty()) return;
     const std::string body = EncodePrometheusText(snap);
@@ -231,28 +189,15 @@ void ChirpSink::PushPromFile(const MetricsSnapshot& snap) {
 
 void ChirpSink::Push(const MetricsSnapshot& snap) {
     if (chirp_binary_.empty()) return;
-    if (classads_) PushClassAds(snap);
     PushPromFile(snap);
 }
 
 void ChirpSink::Finish(const MetricsSnapshot& final_snap) {
     if (chirp_binary_.empty()) return;
-
+    // Leave the file. tckestrel reads it while the job is still Completed
+    // in the queue, then deletes it. Removing it here drops the bytes the
+    // setup check needs.
     Push(final_snap);
-
-    if (classads_) {
-        SetAttr("ChirpXrdhoverAchievedRate", 0.0);
-        SetAttr("ChirpXrdhoverInflight", static_cast<uint32_t>(0));
-        SetAttr("ChirpXrdhoverTargetRate", 0.0);
-    }
-    // Do not leave a zeroed .prom: Alloy keeps scraping it, so Target stays
-    // the job rate forever while Achieved is 0 (N dead dests → N×rate).
-    if (!prom_remote_path_.empty()) {
-        RemoveFile(prom_remote_path_);
-    }
-    if (!legacy_remote_path_.empty()) {
-        RemoveFile(legacy_remote_path_);
-    }
 }
 
 }  // namespace xrdhover

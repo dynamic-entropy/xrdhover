@@ -42,7 +42,7 @@ struct ClientTuningSpec {
     int request_timeout_s = 60;
 };
 
-// A non-empty prom_path turns ClassAd chirps on. There is no classads field.
+// A non-empty prom_path enables the .prom put. There is no classads field.
 struct MetricsSpec {
     std::string job_id;
     std::string interval_input = "30s";

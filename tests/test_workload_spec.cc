@@ -116,7 +116,7 @@ TEST(WorkloadSpec, ValidUncapped) {
     const auto cfg = ToRunConfig(r.resolved, r.resolved.targets[0]);
     EXPECT_EQ(cfg.target_rate_bytes_per_s, 0u);
     EXPECT_EQ(cfg.max_bytes, 16ull << 20);
-    EXPECT_FALSE(cfg.chirp_classads);
+    EXPECT_TRUE(cfg.chirp_prom_path.empty());
 }
 
 TEST(WorkloadSpec, UncappedRateTokens) {
@@ -273,7 +273,6 @@ TEST(WorkloadSpec, ToRunConfigMapsFields) {
     EXPECT_TRUE(cfg.site_map_path.empty());
     EXPECT_DOUBLE_EQ(cfg.snapshot_interval_s, 30.0);
     EXPECT_EQ(cfg.job_id, "job-1");
-    EXPECT_TRUE(cfg.chirp_classads);
     EXPECT_EQ(cfg.chirp_prom_path, "/tmp/prom");
     EXPECT_EQ(cfg.scitag, 0);
 }
