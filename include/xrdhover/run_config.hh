@@ -50,10 +50,8 @@ struct RunConfig {
     std::string workload_hash;           // SHA-256 of canonical resolved JSON
     std::string workload_resolved_json;  // canonical JSON text written beside results
 
-    // Optional JSON host→CMS-site map (override / fallback for sitename query).
+    // Optional JSON host→CMS-site map. The run does not query XRootD for a sitename.
     std::string site_map_path;
-    // Query each unique DataServer for `config sitename` (cached). Default on.
-    bool sitename_query = true;
 
     // 0 omits scitag.flow. A set value is (expId << 6) | activityId, in [65, 65535].
     int scitag = 0;

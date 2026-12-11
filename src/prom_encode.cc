@@ -156,32 +156,8 @@ std::string EncodePrometheusText(const MetricsSnapshot& snap) {
                 "Unix time this snapshot was encoded (drop the group if older than 300s)", L,
                 static_cast<double>(std::time(nullptr)));
 
-    if (!snap.by_cms_site.empty()) {
-        AppendHelpType(o, "xrdhover_site_achieved_rate_bytes",
-                       "Cumulative bytes/wall for this CMS site "
-                       "(same definition as xrdhover_achieved_rate_bytes)",
-                       "gauge");
-        AppendHelpType(o, "xrdhover_site_sessions_total",
-                       "Completed FileSessions attributed to CMS site (not TCP connections)",
-                       "counter");
-        for (const auto& kv : snap.by_cms_site) {
-            const SiteStats& site = kv.second;
-            const std::string SL =
-                L + ",cms_site=\"" + EscapeLabel(site.cms_site) + "\"";
-            const double site_rate =
-                snap.wall_s > 0.0 ? static_cast<double>(site.bytes_read) / snap.wall_s : 0.0;
-            {
-                char buf[64];
-                std::snprintf(buf, sizeof(buf), "%.9g", site_rate);
-                o << "xrdhover_site_achieved_rate_bytes{" << SL << "} " << buf << '\n';
-            }
-            o << "xrdhover_site_sessions_total{" << SL << ",result=\"ok\"} " << site.sessions_ok
-              << '\n';
-            o << "xrdhover_site_sessions_total{" << SL << ",result=\"fail\"} " << site.sessions_fail
-              << '\n';
-        }
-    }
-
+    // by_cms_site stays on the snapshot for result.json. It is not scraped:
+    // one series per site per job, and the fleet board does not plot it.
     return o.str();
 }
 

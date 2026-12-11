@@ -10,13 +10,12 @@ namespace xrdhover {
 // Encode a MetricsSnapshot as Prometheus text exposition (0.0.4).
 //
 // The live view is a *link* (src_dst = SOURCE__DEST):
-//   Layer 1 — link: bytes, sessions, achieved/target rate, inflight,
-//             max_inflight, errors, open/ttfb/read-op means.
-//             ClassAds carry the scalars, including CPU and wall.
-//   Layer 2 — cms_site attribution: site_sessions, site_achieved_rate.
-//             Unmapped disks use cms_site="unmapped".
-// Disk nodes stay on MetricsSnapshot::by_data_server for the site rollup
-// and result.json. They are not Prometheus series.
+//   Link: bytes, sessions, achieved/target rate, inflight, max_inflight,
+//   errors, open/ttfb/read-op means. ClassAds carry the scalars, including
+//   CPU and wall.
+// CMS-site attribution stays on MetricsSnapshot::by_cms_site for result.json
+// and is not scraped. Disk nodes stay on by_data_server for that rollup.
+// They are not Prometheus series.
 //
 // Common labels: src_dst (workload run_id / SOURCE__DEST), job_id, host
 // (worker gethostname), target, endpoint, source, dest.

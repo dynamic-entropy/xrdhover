@@ -31,8 +31,8 @@ inline constexpr size_t kHistogramBuckets = kLatencyBucketBounds.size() + 1;  //
 
 // Sentinel key when FileSessionResult::data_server is empty.
 inline constexpr const char* kUnknownDataServer = "unknown";
-// CMS-site rollup key when sitename is missing. Prom site series use this so
-// mapped + unmapped sum to the link totals.
+// CMS-site rollup key when no site was supplied. The worker does not query
+// XRootD for a sitename, and this rollup is not scraped.
 inline constexpr const char* kUnmappedCmsSite = "unmapped";
 // gethostname() failed or returned empty. Default job_id and the Prometheus
 // host label both use this so a broken hostname still matches in Grafana.
@@ -150,13 +150,6 @@ public:
     // `kind` should come from ClassifySoftFaultMessage; unknown kinds count as "other".
     void ObserveSoftFault(const std::string& kind);
     void SetInflight(uint64_t live);
-
-    // Attach/replace cms_site for an already-seen data_server (safe off the XrdCl
-    // callback path — used after deferred sitename queries).
-    void SetCmsSite(const std::string& data_server, const std::string& cms_site);
-
-    // DataServers recorded so far with empty cms_site (for deferred resolution).
-    std::vector<std::string> DataServersMissingSite() const;
 
     // Refresh CPU/RSS from /proc (call on snapshot thread).
     void SampleProc();

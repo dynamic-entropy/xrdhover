@@ -54,8 +54,8 @@ TEST(PromEncode, ContainsCoreSeriesAndHistogramBuckets) {
     EXPECT_NE(text.find("xrdhover_push_time_seconds{"), std::string::npos);
     EXPECT_NE(text.find("xrdhover_inflight_reads{"), std::string::npos);
     EXPECT_NE(text.find("xrdhover_max_inflight{"), std::string::npos);
-    EXPECT_NE(text.find("xrdhover_site_sessions_total{"), std::string::npos);
-    EXPECT_NE(text.find("cms_site=\"unmapped\""), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_site_sessions_total{"), std::string::npos);
+    EXPECT_EQ(text.find("cms_site=\"unmapped\""), std::string::npos);
     EXPECT_EQ(text.find("xrdhover_read_ops_total"), std::string::npos);
     EXPECT_EQ(text.find("xrdhover_read_seconds"), std::string::npos);
     EXPECT_EQ(text.find("xrdhover_redirects_per_open"), std::string::npos);
@@ -93,9 +93,10 @@ TEST(PromEncode, DataServerStaysOffTheScrape) {
     EXPECT_EQ(text.find("xrdhover_server_"), std::string::npos);
     EXPECT_EQ(text.find("data_server="), std::string::npos);
     EXPECT_EQ(text.find("xrdhover_site_bytes_total"), std::string::npos);
-    EXPECT_NE(text.find("xrdhover_site_achieved_rate_bytes{"), std::string::npos);
-    EXPECT_NE(text.find("cms_site=\"T2_CH_CERN\""), std::string::npos);
-    EXPECT_NE(text.find("cms_site=\"unmapped\""), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_site_achieved_rate_bytes{"), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_site_sessions_total{"), std::string::npos);
+    EXPECT_EQ(text.find("cms_site=\"T2_CH_CERN\""), std::string::npos);
+    EXPECT_EQ(text.find("cms_site=\"unmapped\""), std::string::npos);
     EXPECT_EQ(text.find("xrdhover_bytes_read_total{"), text.rfind("xrdhover_bytes_read_total{"));
 }
 
@@ -128,7 +129,8 @@ TEST(PromEncode, AllMetricNamesUseXrdhoverPrefix) {
     reg.SampleProc();
 
     const std::string text = EncodePrometheusText(reg.Snapshot(1.25));
-    EXPECT_NE(text.find("cms_site=\"T2_UK_SGrid\""), std::string::npos);
+    EXPECT_EQ(text.find("cms_site=\"T2_UK_SGrid\""), std::string::npos);
+    EXPECT_EQ(text.find("xrdhover_site_"), std::string::npos);
     std::istringstream in(text);
     std::string line;
     std::vector<std::string> names;

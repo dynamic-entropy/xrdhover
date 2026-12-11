@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.24)
 # Default for local builds; release builds pass -DXRDHOVER_VERSION=<tag> so the
 # binary matches the GitHub release / tarball name.
 if(NOT DEFINED XRDHOVER_VERSION)
-  set(XRDHOVER_VERSION "0.6.9")
+  set(XRDHOVER_VERSION "0.6.10")
 endif()
 
 project(xrdhover
@@ -56,8 +56,7 @@ set(XRDHOVER_SOURCES
   src/probe_command.cc
   src/workload_run_command.cc
   src/xrdcl_env.cc
-  src/site_map.cc
-  src/sitename_resolver.cc)
+  src/site_map.cc)
 
 add_executable(xrdhover
   src/main.cc
@@ -107,7 +106,6 @@ if(XRDHOVER_ENABLE_TESTS)
     tests/test_probe_command.cc
     tests/test_workload_run_command.cc
     tests/test_site_map.cc
-    tests/test_sitename_resolver.cc
     tests/test_chirp_name.cc
     tests/test_chirp_reap.cc
     tests/stub_run_command.cc
@@ -129,7 +127,6 @@ if(XRDHOVER_ENABLE_TESTS)
     src/file_session.cc
     src/scheduler.cc
     src/site_map.cc
-    src/sitename_resolver.cc
     src/chirp_sink.cc)
 
   target_include_directories(xrdhover-tests PRIVATE include)

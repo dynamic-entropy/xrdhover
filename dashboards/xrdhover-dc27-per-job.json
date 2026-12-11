@@ -83,14 +83,14 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "avg_over_time( (((last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) or (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", job_id=~\"$job_id\"}[3h])))) and on (job, job_id) (last_over_time(tckestrel_job_running{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == 1))) * 8)[$__interval:30s] )",
+          "expr": "((last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120))) * 8 or (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[$__range]) * 0)",
           "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
       "title": "Achieved rate per job",
       "type": "timeseries",
-      "description": "**Achieved read rate for one job**\n\nBits/s read by one xrdhover process. Each sample in the bin requires a chirp under 120s, so the job can remain for one bin after that. `job_id` is source, dest, and index. `host` is the worker.\n\nLegend: src dest job_id host\n\nA job the controller still lists as Running keeps its last sample after the chirp ages past 120 seconds. After the last scraped Running sample the line can stay for 2 minutes, and for one more bin after that.",
+      "description": "**Achieved read rate for one job**\n\nBits/s read by one xrdhover process. Each point is that join at the bin step. A chirp older than 120s draws 0. `job_id` is source, dest, and index. `host` is the worker.\n\nLegend: src dest job_id host\n\nOnce the chirp is older than 120 seconds the line is 0 for the rest of the visible range.",
       "interval": "$bin"
     },
     {
@@ -144,14 +144,14 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "avg_over_time( ((sum by (host) ((last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) or (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", job_id=~\"$job_id\"}[3h])))) and on (job, job_id) (last_over_time(tckestrel_job_running{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == 1)))) * 8)[$__interval:30s] )",
+          "expr": "(sum by (host) ((last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)))) * 8 or (sum by (host) (last_over_time(xrdhover_achieved_rate_bytes{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[$__range])) * 0)",
           "legendFormat": "{{host}}",
           "refId": "A"
         }
       ],
       "title": "Achieved rate per worker",
       "type": "timeseries",
-      "description": "**Achieved read rate on one worker**\n\nBits/s summed for the jobs on one worker hostname. Each sample requires a chirp under 120s, and the line can stay for one bin after that.\n\nA job the controller still lists as Running keeps its last sample after the chirp ages past 120 seconds. After the last scraped Running sample the line can stay for 2 minutes, and for one more bin after that.",
+      "description": "**Achieved read rate on one worker**\n\nBits/s summed for the jobs on one worker hostname. Each point is that join at the bin step. A chirp older than 120s drops out unless the job is still Running.\n\nOnce the chirp is older than 120 seconds the line is 0 for the rest of the visible range.",
       "interval": "$bin"
     },
     {
@@ -204,14 +204,14 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "avg_over_time( ((last_over_time(xrdhover_inflight_reads{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) or (last_over_time(xrdhover_inflight_reads{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", job_id=~\"$job_id\"}[3h])))) and on (job, job_id) (last_over_time(tckestrel_job_running{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == 1)))[$__interval:30s] )",
+          "expr": "(last_over_time(xrdhover_inflight_reads{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) or (last_over_time(xrdhover_inflight_reads{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[$__range]) * 0)",
           "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
       "title": "In-flight reads per job",
       "type": "timeseries",
-      "description": "**Open FileSessions for one job**\n\nFileSessions open in that process.\n\nLegend: src dest job_id host\n\nA job the controller still lists as Running keeps its last sample after the chirp ages past 120 seconds. After the last scraped Running sample the line can stay for 2 minutes, and for one more bin after that.",
+      "description": "**Open FileSessions for one job**\n\nFileSessions open in that process.\n\nLegend: src dest job_id host\n\nOnce the chirp is older than 120 seconds the line is 0 for the rest of the visible range.",
       "interval": "$bin"
     },
     {
@@ -264,14 +264,14 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "avg_over_time( ((last_over_time(xrdhover_bytes_read_total{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) or (last_over_time(xrdhover_bytes_read_total{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", job_id=~\"$job_id\"}[3h])))) and on (job, job_id) (last_over_time(tckestrel_job_running{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == 1)))[$__interval:30s] )",
+          "expr": "(last_over_time(xrdhover_bytes_read_total{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) or (last_over_time(xrdhover_bytes_read_total{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[$__range]) * 0)",
           "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
       "title": "Bytes read per job",
       "type": "timeseries",
-      "description": "**Bytes read by one job**\n\nCumulative bytes that job has read. Each sample requires a chirp under 120s. The series can stay for one bin after the last fresh sample.\n\nLegend: src dest job_id host\n\nA job the controller still lists as Running keeps its last sample after the chirp ages past 120 seconds. After the last scraped Running sample the line can stay for 2 minutes, and for one more bin after that.",
+      "description": "**Bytes read by one job**\n\nCumulative bytes that job has read. Each point is that join at the bin step. A chirp older than 120s drops out unless the job is still Running.\n\nLegend: src dest job_id host\n\nOnce the chirp is older than 120 seconds the line is 0 for the rest of the visible range.",
       "interval": "$bin"
     },
     {
@@ -324,14 +324,14 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "avg_over_time( (sum by (source, dest, job_id, host) ((rate(xrdhover_read_op_seconds_sum{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) or (last_over_time((rate(xrdhover_read_op_seconds_sum{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 60))[3h:30s]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", job_id=~\"$job_id\"}[3h])))) and on (job, job_id) (last_over_time(tckestrel_job_running{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == 1))) / clamp_min(sum by (source, dest, job_id, host) ((rate(xrdhover_read_op_seconds_count{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120)) or (last_over_time((rate(xrdhover_read_op_seconds_count{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 60))[3h:30s]) and on (job, src_dst, job_id, host) ((last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[3h]) == on (job, src_dst, job_id) group_left() max by (job, src_dst, job_id) (last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", job_id=~\"$job_id\"}[3h])))) and on (job, job_id) (last_over_time(tckestrel_job_running{job=~\"$job\", source=~\"$source\", dest=~\"$dest\"}[2m]) == 1))), 1e-9))[$__interval:30s] )",
+          "expr": "sum by (source, dest, job_id, host) ((rate(xrdhover_read_op_seconds_sum{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120))) / clamp_min(sum by (source, dest, job_id, host) ((rate(xrdhover_read_op_seconds_count{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m]) and on (job, src_dst, job_id, host) ((time() - last_over_time(xrdhover_push_time_seconds{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[2m])) < 120))), 1e-9) or (sum by (source, dest, job_id, host) (last_over_time(xrdhover_read_op_seconds_sum{job=~\"$job\", source=~\"$source\", dest=~\"$dest\", host=~\"$host\", job_id=~\"$job_id\"}[$__range])) * 0)",
           "legendFormat": "{{source}} {{dest}} {{job_id}} {{host}}",
           "refId": "A"
         }
       ],
       "title": "Read-op latency mean per job",
       "type": "timeseries",
-      "description": "**Mean Read latency for one job**\n\nMean of the time from issuing a Read until it completes, for that process, over 2 minutes. Seconds. The wait for a token is left out.\n\nLegend: src dest job_id host\n\nA job the controller still lists as Running keeps its last sample after the chirp ages past 120 seconds. After the last scraped Running sample the line can stay for 2 minutes, and for one more bin after that.",
+      "description": "**Mean Read latency for one job**\n\nMean of the time from issuing a Read until it completes, for that process, over 2 minutes. Seconds. The wait for a token is left out.\n\nLegend: src dest job_id host\n\nOnce the chirp is older than 120 seconds the line is 0 for the rest of the visible range.",
       "interval": "$bin"
     }
   ],

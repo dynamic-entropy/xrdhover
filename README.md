@@ -108,9 +108,8 @@ The live view is a **link** (`src_dst` = `SOURCE__DEST`). Chirp writes
 Prometheus text (`.prom`) and ClassAd gauges. Scrape
 `xrdhover_achieved_rate_bytes` (bytes / wall; cumulative) against
 `xrdhover_target_rate_bytes` (token-bucket refill). Inflight is
-`xrdhover_inflight_reads` vs `xrdhover_max_inflight`. CMS-site attribution
-is `xrdhover_site_*` (`cms_site`, including `unmapped`). Disk hosts are not
-Prometheus series; they live in `result.json`. FileSessions rate is PromQL
+`xrdhover_inflight_reads` vs `xrdhover_max_inflight`. The worker does not
+query a disk for its sitename. Disk hosts live in `result.json`. FileSessions rate is PromQL
 `rate(xrdhover_sessions_total[2m])`. Open, TTFB, and per-Read latency are
 `_sum` and `_count` (the mean is `rate(_sum)/rate(_count)`; token wait is
 not included). Percentiles stay in `result.json`.

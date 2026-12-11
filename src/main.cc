@@ -124,9 +124,6 @@ int main(int argc, char** argv) {
         run_cmd->add_option("--job-id", run_cfg.job_id, "Job/instance label (default: hostname)");
     auto* snapshot_opt =
         run_cmd->add_option("--snapshot-interval", snapshot_str, "Chirp push interval");
-    bool no_sitename_query = false;
-    run_cmd->add_flag("--no-sitename-query", no_sitename_query,
-                      "Disable XrdCl query config sitename per DataServer");
     run_cmd->add_flag("--dry-run", run_cfg.dry_run, "Print resolved config; no I/O");
     auto* run_target_opt =
         run_cmd->add_option("--target", run_target, "Workload mode: target name (required if multi-target)");
@@ -158,8 +155,6 @@ int main(int argc, char** argv) {
     if (read_cmd->parsed()) return xrdhover::RunReadCommand(read_opts);
 
     if (run_cmd->parsed()) {
-        if (no_sitename_query) run_cfg.sitename_query = false;
-
         const std::vector<CLI::Option*> legacy_config_opts = {
             endpoint_opt,         filelist_opt,         duration_opt,       rate_opt,
             max_inflight_opt,          pattern_opt,          chunk_opt,          vector_chunks_opt,
@@ -179,7 +174,6 @@ int main(int argc, char** argv) {
             wl_opts.target = run_target;
             wl_opts.dry_run = run_cfg.dry_run;
             wl_opts.skip_auth_check = run_skip_auth;
-            wl_opts.sitename_query = run_cfg.sitename_query;
             return xrdhover::RunWorkloadCommand(wl_opts);
         }
 

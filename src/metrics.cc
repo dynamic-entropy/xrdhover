@@ -195,27 +195,6 @@ void MetricsRegistry::SetInflight(uint64_t live) {
     inflight_reads_.store(live, std::memory_order_relaxed);
 }
 
-void MetricsRegistry::SetCmsSite(const std::string& data_server, const std::string& cms_site) {
-    if (data_server.empty() || cms_site.empty()) return;
-    const std::string key = data_server;
-    std::lock_guard<std::mutex> lock(endpoint_mu_);
-    auto it = by_data_server_.find(key);
-    if (it == by_data_server_.end()) return;
-    it->second.cms_site = cms_site;
-}
-
-std::vector<std::string> MetricsRegistry::DataServersMissingSite() const {
-    std::vector<std::string> out;
-    std::lock_guard<std::mutex> lock(endpoint_mu_);
-    out.reserve(by_data_server_.size());
-    for (const auto& kv : by_data_server_) {
-        if (kv.second.cms_site.empty() && kv.first != kUnknownDataServer) {
-            out.push_back(kv.first);
-        }
-    }
-    return out;
-}
-
 void MetricsRegistry::SampleProc() {
     const ProcessSample s = SampleProcess();
     cpu_us_.store(static_cast<uint64_t>(s.cpu_seconds * 1e6), std::memory_order_relaxed);

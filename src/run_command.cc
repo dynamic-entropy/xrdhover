@@ -7,7 +7,6 @@
 #include "xrdhover/log.hh"
 #include "xrdhover/metrics.hh"
 #include "xrdhover/scheduler.hh"
-#include "xrdhover/sitename_resolver.hh"
 #include "xrdhover/soft_fault_log.hh"
 #include "xrdhover/token_bucket.hh"
 #include "xrdhover/units.hh"
@@ -67,7 +66,6 @@ void PrintDryRun(const RunConfig& cfg) {
     std::printf("snapshot:       %s\n", FormatDuration(cfg.snapshot_interval_s).c_str());
     std::printf("chirp_prom:     %s\n",
                 cfg.chirp_prom_path.empty() ? "(disabled)" : cfg.chirp_prom_path.c_str());
-    std::printf("sitename_query: %s\n", cfg.sitename_query ? "on" : "off");
     std::printf("dry_run:        true (no I/O)\n");
     if (!cfg.files.empty()) {
         std::printf("example URL:    %s\n",
@@ -78,12 +76,6 @@ void PrintDryRun(const RunConfig& cfg) {
 int RunEngine(const RunConfig& cfg) {
     ApplyXrdClTimeouts(cfg.connection_window_s, cfg.connection_retry, cfg.request_timeout_s,
                        cfg.session_timeout_s);
-
-    SitenameResolver sitename_resolver;
-    if (cfg.sitename_query) {
-        XRDHOVER_LOG_INFO(
-            "sitename_query: on (background thread; independent of I/O and scheduling)");
-    }
 
     // Twenty seconds of target_rate, starting at one Read. Refill is that rate.
     const uint64_t capacity = ComputeBucketCapacity(cfg);
@@ -96,17 +88,6 @@ int RunEngine(const RunConfig& cfg) {
     registry.SetLabels(cfg.run_id, job_id, cfg.target, cfg.endpoint);
     registry.SetConfigGauges(cfg.target_rate_bytes_per_s, cfg.max_inflight);
 
-    // Never call sync XrdCl Query from a session completion callback — it deadlocks
-    // the client event loop (achieved rate sticks at 0). Resolve on the background
-    // site thread instead.
-    auto fill_cms_sites = [&] {
-        const auto missing = registry.DataServersMissingSite();
-        for (const auto& ds : missing) {
-            if (!cfg.sitename_query) continue;
-            const std::string site = sitename_resolver.Resolve(ds);
-            if (!site.empty()) registry.SetCmsSite(ds, site);
-        }
-    };
     SoftFaultLogOut::Install(&registry);
     struct SoftFaultGuard {
         ~SoftFaultGuard() { SoftFaultLogOut::TearDown(); }
@@ -168,21 +149,6 @@ int RunEngine(const RunConfig& cfg) {
         }
     });
 
-    // Sitename queries run on their own thread — never on XrdCl callbacks (deadlock)
-    // and never on the snapshot timer (would delay chirp puts).
-    std::atomic<bool> stop_sites{false};
-    std::thread site_thread;
-    if (cfg.sitename_query) {
-        site_thread = std::thread([&] {
-            while (!stop_sites.load(std::memory_order_acquire)) {
-                fill_cms_sites();
-                for (int i = 0; i < 20 && !stop_sites.load(std::memory_order_acquire); ++i) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                }
-            }
-        });
-    }
-
     std::mutex pace_mu;
     std::condition_variable pace_cv;
     std::deque<std::shared_ptr<FileSession>> ready;
@@ -207,7 +173,6 @@ int RunEngine(const RunConfig& cfg) {
     pacing.on_read_op = [&](double op_s) { registry.ObserveReadOp(op_s); };
 
     auto session_done = [&](FileSessionResult result) {
-        // Do not Query sitename here — sync XrdCl from this callback deadlocks.
         if (result.ok) {
             registry.ObserveSessionOk(result.bytes_read, result.ops, result.open_ms / 1000.0,
                                       result.ttfb_ms / 1000.0, result.read_s,
@@ -336,13 +301,9 @@ int RunEngine(const RunConfig& cfg) {
     stop_timer.store(true, std::memory_order_release);
     if (timer.joinable()) timer.join();
 
-    stop_sites.store(true, std::memory_order_release);
-    if (site_thread.joinable()) site_thread.join();
-
     const double elapsed = std::chrono::duration<double>(Clock::now() - t0).count();
     if (chirp) registry.SampleProc();
     registry.SetInflight(live.load(std::memory_order_relaxed));
-    fill_cms_sites();
     const MetricsSnapshot final_snap = registry.Snapshot(elapsed);
 
     if (chirp) {
@@ -375,38 +336,6 @@ int RunEngine(const RunConfig& cfg) {
         std::printf("soft_faults:\n");
         for (const auto& e : final_snap.soft_faults_by_kind) {
             std::printf("  %-14s %" PRIu64 "\n", e.first.c_str(), e.second);
-        }
-    }
-
-    // Console summary is by CMS site. Per-DataServer counts stay on the
-    // snapshot and in result.json; they are not chirp series.
-    if (!final_snap.by_cms_site.empty()) {
-        std::printf("by_cms_site:\n");
-        for (const auto& kv : final_snap.by_cms_site) {
-            const SiteStats& site = kv.second;
-            std::printf("  %-24s bytes=%-12s ok=%" PRIu64 " fail=%" PRIu64 "\n",
-                        site.cms_site.c_str(), FormatBytes(site.bytes_read).c_str(),
-                        site.sessions_ok, site.sessions_fail);
-        }
-    }
-
-    uint64_t unmapped_bytes = 0;
-    uint64_t unmapped_ok = 0;
-    uint64_t unmapped_fail = 0;
-    size_t unmapped_servers = 0;
-    for (const auto& kv : final_snap.by_data_server) {
-        if (!kv.second.cms_site.empty()) continue;
-        ++unmapped_servers;
-        unmapped_bytes += kv.second.bytes_read;
-        unmapped_ok += kv.second.sessions_ok;
-        unmapped_fail += kv.second.sessions_fail;
-    }
-    if (unmapped_servers > 0) {
-        std::printf("unmapped:       %zu data_server(s) bytes=%s ok=%" PRIu64 " fail=%" PRIu64 "\n",
-                    unmapped_servers, FormatBytes(unmapped_bytes).c_str(), unmapped_ok,
-                    unmapped_fail);
-        if (!cfg.sitename_query) {
-            std::printf("hint:          enable sitename query (default) for by_cms_site\n");
         }
     }
 
