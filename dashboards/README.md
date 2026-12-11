@@ -6,8 +6,8 @@ dashboard definitions. The collector is the schedd node_exporter:
 
 | File | Story |
 |---|---|
-| [`xrdhover-dc27.json`](xrdhover-dc27.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, open/TTFB mean, Read-op mean, CMS-site attribution, FileSessions **rate**, then inflight vs max and hard/soft errors side by side. Freshness keeps the host with the newest `xrdhover_push_time_seconds` per `job_id`, and that push must be under 120s. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
-| [`xrdhover-dc27-per-job.json`](xrdhover-dc27-per-job.json) | **Chirp, one series per job** (`job_id` = `{source}__{dest}__{index}`, for example `T2_CH_CERN__T1_US_FNAL__0`; `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op mean. `source` and `dest` are independent multi-selects, then `host` and `job_id`. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. The fleet board sums these away and keeps the newest host for each `job_id`. |
+| [`xrdhover-dc27.json`](xrdhover-dc27.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, open/TTFB mean, Read-op mean, CMS-site attribution, FileSessions **rate**, then inflight vs max and hard/soft errors side by side. Freshness keeps the host with the newest `xrdhover_push_time_seconds` per `job_id`, and that push must be under 120s. Time series also keep a Running job's last sample past 120s. After the last scraped Running sample the line can stay for 2 minutes, and for one more bin after that. Stats still drop at 120s. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
+| [`xrdhover-dc27-per-job.json`](xrdhover-dc27-per-job.json) | **Chirp, one series per job** (`job_id` = `{source}__{dest}__{index}`, for example `T2_CH_CERN__T1_US_FNAL__0`; `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op mean. `source` and `dest` are independent multi-selects, then `host` and `job_id`. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. A Running job keeps its last sample on the time series after the chirp ages past 120s. After the last scraped Running sample the line can stay for 2 minutes, and for one more bin after that. The fleet board sums these away and keeps the newest host for each `job_id`. |
 
 tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
 
@@ -32,7 +32,7 @@ The Inflight panel is live `xrdhover_inflight_reads` vs configured
 
 ## Rates
 
-Time-series panels use the **Bin** dropdown: Auto (default, floor 1m), 1m, 5m, or 15m. Each point is `avg_over_time` of that panel's query over Grafana's step (`$__interval`), sampled every 30 seconds inside the bin. A 1-minute bin is the average of two scrapes. The line holds flat across the bin. The per-link achieved series and the CMS-site series use `sum_over_time` divided by the number of 30-second steps in the bin, so a site missing from part of the bin counts as zero and the site stack equals the link. Stats stay on the latest sample. `rate(...[2m])` and the 120-second freshness join stay inside that average. The 120-second check applies to each 30-second sample. A bin that still contains one fresh sample keeps the series, so the line can stay up for one bin after the check has failed.
+Time-series panels use the **Bin** dropdown: Auto (default, floor 1m), 1m, 5m, or 15m. Each point is `avg_over_time` of that panel's query over Grafana's step (`$__interval`), sampled every 30 seconds inside the bin. A 1-minute bin is the average of two scrapes. The line holds flat across the bin. The per-link achieved series and the CMS-site series use `sum_over_time` divided by the number of 30-second steps in the bin, so a site missing from part of the bin counts as zero and the site stack equals the link. Stats stay on the latest sample. `rate(...[2m])` and the 120-second freshness join stay inside that average. The 120-second check applies to each 30-second sample. A bin that still contains one fresh sample keeps the series, so the line can stay up for one bin after the check has failed. A job the controller still lists as Running keeps its last time-series sample after that check fails. After the last scraped Running sample the line can stay for 2 minutes, and for one more bin after that. Stats still drop at 120 seconds.
 
 **Bytes / hold:** use the gauges `xrdhover_achieved_rate_bytes` and
 `xrdhover_site_achieved_rate_bytes` (`bytes / wall`). Do **not** prefer
@@ -99,7 +99,29 @@ fresh sample keeps the series. The series leaves on the following bin.
 120s is past `sinks.snapshot_interval` (**30s** when chirp is set) plus a
 missed scrape. A 5m/300s window kept one-shot series in Target until they
 overlapped late starters (3.77→3.98→3.78 Gbps). A 30s lookback is one
-chirp period, so one late put drops that job for a step.
+chirp period, so one late put drops that job from a stat for a step.
+Time series also keep the last sample while
+`last_over_time(tckestrel_job_running[2m]) == 1` for that `job` and
+`job_id`. The comparison is required: `and` matches labels and ignores
+the value. The held gauge uses `last_over_time(...[3h])` and the
+newest-host push time, and it drops the 120-second age check. A derived
+rate keeps `last_over_time` over `[3h:30s]` of the rate from when that
+push was under 60 seconds, still on the newest host. 60 seconds is two
+snapshot intervals, so a real zero from a fresh chirp is kept. The zero
+that `rate()` draws later from a frozen counter is not. A CMS site series is kept only when
+`max_over_time(timestamp(...)[3h:30s])` for that series equals the same
+value for the job's newest push sample. That is the sample's own
+timestamp. A site that left the snapshot, such as `unmapped` after the
+sitename arrives, fails the match and drops out, including while the job
+is still chirping. A site scraped with that push stays, including after
+the whole snapshot goes stale. The site session rate uses the same filter. On the per-job
+board the 3-hour max is over every host. `$host` still filters the
+series that are drawn, so selecting the previous worker does not make
+that worker look newest. 3h covers the 8000s wall. A fresh chirp still
+matches the 120-second side. After the last scraped Running sample,
+`last_over_time(tckestrel_job_running[2m])` can stay 1 for 2 minutes.
+A bin can keep the line for one more bin after that. Stat panels stay on the 120-second check, so a stuck chirp is
+still visible there.
 On clean exit the `.prom` file stays. tckestrel deletes it once the job
 has left the queue. `condor_rm` / crash leaves the last file as well.
 Each sample drops those after 120s.

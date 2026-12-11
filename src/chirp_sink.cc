@@ -26,6 +26,7 @@ constexpr int kChirpTimeoutS = 10;
 
 // Spawn condor_chirp with the given arguments.  Returns true on exit 0.
 // Kills the child after kChirpTimeoutS seconds if it hasn't exited.
+// The post-kill waitpid is polled for 2s.  A survivor is stored in *stuck.
 //
 // Uses posix_spawn instead of fork+exec.  In a multithreaded process,
 // fork() calls pthread_atfork prepare handlers which try to acquire the
@@ -33,7 +34,8 @@ constexpr int kChirpTimeoutS = 10;
 // that moment, fork() deadlocks in the *parent* — the timeout code never
 // runs.  posix_spawn (glibc ≥ 2.24) uses clone(CLONE_VM|CLONE_VFORK)
 // and skips atfork handlers entirely.
-bool SpawnChirp(const std::string& binary, const char* const argv[], int argc) {
+bool SpawnChirp(const std::string& binary, const char* const argv[], int argc,
+                pid_t* stuck) {
     std::vector<const char*> av;
     av.reserve(argc + 2);
     av.push_back(binary.c_str());
@@ -58,29 +60,12 @@ bool SpawnChirp(const std::string& binary, const char* const argv[], int argc) {
         return false;
     }
 
-    // Poll with timeout instead of blocking forever.
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::seconds(kChirpTimeoutS);
-    for (;;) {
-        int status = 0;
-        pid_t rc = waitpid(pid, &status, WNOHANG);
-        if (rc > 0) {
-            if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return true;
-            return false;
-        }
-        if (rc < 0 && errno != EINTR) {
-            XRDHOVER_LOG_ERR("chirp: waitpid failed: %s", std::strerror(errno));
-            return false;
-        }
-        if (std::chrono::steady_clock::now() >= deadline) {
-            XRDHOVER_LOG_ERR("chirp: child pid %d timed out after %ds, killing",
-                             static_cast<int>(pid), kChirpTimeoutS);
-            kill(pid, SIGKILL);
-            waitpid(pid, nullptr, 0);
-            return false;
-        }
-        usleep(50000);  // 50ms
-    }
+    // The kill does not cancel the shadow's put. Bound the local reap so
+    // this thread can return, and remember a child that survives SIGKILL.
+    const ChirpWaitResult waited =
+        WaitChirpChild(pid, std::chrono::seconds(kChirpTimeoutS));
+    if (waited.stuck > 0 && stuck != nullptr) *stuck = waited.stuck;
+    return waited.ok;
 }
 
 std::string TrimTrailingSlash(std::string s) {
@@ -132,12 +117,17 @@ ChirpSink::ChirpSink(std::string chirp_binary, std::string prom_remote_dir,
     }
 }
 
-bool ChirpSink::RunChirp(const char* const argv[], int argc) const {
+bool ChirpSink::RunChirp(const char* const argv[], int argc) {
     if (chirp_binary_.empty()) return false;
-    return SpawnChirp(chirp_binary_, argv, argc);
+    if (!ChirpChildFinished(&stuck_pid_)) {
+        XRDHOVER_LOG_ERR("chirp: child pid %d still alive; not spawning another",
+                         static_cast<int>(stuck_pid_));
+        return false;
+    }
+    return SpawnChirp(chirp_binary_, argv, argc, &stuck_pid_);
 }
 
-bool ChirpSink::PutFile(const std::string& remote_path, const std::string& body) const {
+bool ChirpSink::PutFile(const std::string& remote_path, const std::string& body) {
     // Write body to a temp file, then `condor_chirp put <local> <remote>`.
     const char* tmpdir = std::getenv("TMPDIR");
     if (!tmpdir || !*tmpdir) tmpdir = "/tmp";
@@ -170,7 +160,7 @@ bool ChirpSink::PutFile(const std::string& remote_path, const std::string& body)
     return ok;
 }
 
-bool ChirpSink::RemoveFile(const std::string& remote_path) const {
+bool ChirpSink::RemoveFile(const std::string& remote_path) {
     const char* argv[] = {"remove", remote_path.c_str()};
     return RunChirp(argv, 2);
 }
@@ -183,7 +173,9 @@ void ChirpSink::PushPromFile(const MetricsSnapshot& snap) {
     // not scrape the same series from both files.
     if (!legacy_remote_path_.empty() && !legacy_removed_) {
         RemoveFile(legacy_remote_path_);
-        legacy_removed_ = true;
+        // A child that survived SIGKILL blocked this remove. Try again
+        // once that pid has been reaped.
+        if (stuck_pid_ <= 0) legacy_removed_ = true;
     }
 }
 
@@ -198,6 +190,69 @@ void ChirpSink::Finish(const MetricsSnapshot& final_snap) {
     // in the queue, then deletes it. Removing it here drops the bytes the
     // setup check needs.
     Push(final_snap);
+}
+
+ChirpWaitResult WaitChirpChild(pid_t pid, std::chrono::milliseconds timeout) {
+    ChirpWaitResult result;
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (;;) {
+        int status = 0;
+        const pid_t rc = waitpid(pid, &status, WNOHANG);
+        if (rc > 0) {
+            result.ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+            return result;
+        }
+        if (rc < 0 && errno != EINTR) {
+            XRDHOVER_LOG_ERR("chirp: waitpid failed: %s", std::strerror(errno));
+            return result;
+        }
+        if (std::chrono::steady_clock::now() >= deadline) break;
+        usleep(50000);  // 50ms
+    }
+
+    const int timeout_s = static_cast<int>(
+        std::chrono::duration_cast<std::chrono::seconds>(timeout).count());
+    XRDHOVER_LOG_ERR("chirp: child pid %d timed out after %ds, killing",
+                     static_cast<int>(pid), timeout_s);
+    kill(pid, SIGKILL);
+
+    // SIGKILL does not unblock a child stuck in the shadow RPC. Give up
+    // after 2s so the snapshot thread can take another pass later.
+    const auto reap_deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    for (;;) {
+        int status = 0;
+        const pid_t rc = waitpid(pid, &status, WNOHANG);
+        if (rc > 0 || (rc < 0 && errno == ECHILD)) return result;
+        if (rc < 0 && errno != EINTR) {
+            XRDHOVER_LOG_ERR("chirp: waitpid failed: %s", std::strerror(errno));
+            result.stuck = pid;
+            return result;
+        }
+        if (std::chrono::steady_clock::now() >= reap_deadline) {
+            result.stuck = pid;
+            return result;
+        }
+        usleep(50000);  // 50ms
+    }
+}
+
+bool ChirpChildFinished(pid_t* stuck) {
+    if (stuck == nullptr || *stuck <= 0) return true;
+    for (;;) {
+        int status = 0;
+        const pid_t rc = waitpid(*stuck, &status, WNOHANG);
+        if (rc > 0 || (rc < 0 && errno == ECHILD)) {
+            *stuck = -1;
+            return true;
+        }
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc < 0) {
+            XRDHOVER_LOG_ERR("chirp: waitpid failed: %s", std::strerror(errno));
+            return false;
+        }
+        return false;
+    }
 }
 
 }  // namespace xrdhover
