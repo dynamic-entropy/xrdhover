@@ -68,7 +68,10 @@ Schema is `schema_version: 1`. A target has `read_pattern`
 `metrics` (`job_id`, `interval`, `prom_path`). `read_size` is one
 `Read()`. `max_session_bytes` is one Open..Close, read contiguously
 from one random offset. `0` and `"auto"` are rejected. `target_rate`
-`"0"` skips the token bucket. The scheduler walks `files.txt` in order.
+`"0"` skips the token bucket. The scheduler walks `files.txt` in order and
+wraps. After a session that read no data, such as a failed open, the next
+open waits 100 ms. The wait doubles up to 30 s and ends when a session reads
+data.
 
 A grid-shaped example is [workloads/job.json](workloads/job.json).
 

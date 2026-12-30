@@ -6,6 +6,7 @@
 #include "xrdhover/inflight.hh"
 #include "xrdhover/log.hh"
 #include "xrdhover/metrics.hh"
+#include "xrdhover/open_backoff.hh"
 #include "xrdhover/scheduler.hh"
 #include "xrdhover/soft_fault_log.hh"
 #include "xrdhover/token_bucket.hh"
@@ -21,6 +22,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -152,6 +154,7 @@ int RunEngine(const RunConfig& cfg) {
     std::mutex pace_mu;
     std::condition_variable pace_cv;
     std::deque<std::shared_ptr<FileSession>> ready;
+    OpenBackoff open_backoff;
 
     FileSessionPacing pacing;
     pacing.paced = true;
@@ -204,11 +207,24 @@ int RunEngine(const RunConfig& cfg) {
             }
         }
 
+        // A session that read data paid for it in tokens, so it is already paced.
+        if (result.bytes_read > 0) {
+            open_backoff.OnData();
+        } else {
+            open_backoff.OnNoData(Clock::now());
+        }
+
+        // Under pace_mu, so the pacing loop cannot miss it between its check and its wait.
+        std::lock_guard<std::mutex> lock(pace_mu);
         live.fetch_sub(1, std::memory_order_relaxed);
         registry.SetInflight(live.load(std::memory_order_relaxed));
         inflight.Release();
         pace_cv.notify_one();
     };
+
+    // The next session to open. It is kept while the bucket fills, so waiting
+    // for tokens does not skip a file.
+    std::optional<WorkItem> work;
 
     while (Clock::now() < deadline) {
         std::shared_ptr<FileSession> cont;
@@ -252,10 +268,19 @@ int RunEngine(const RunConfig& cfg) {
         }
 
         if (live.load(std::memory_order_relaxed) >= cfg.max_inflight) continue;
+
+        if (const auto open_at = open_backoff.NotBefore(); Clock::now() < open_at) {
+            std::unique_lock<std::mutex> lock(pace_mu);
+            pace_cv.wait_until(lock, std::min(deadline, open_at), [&] {
+                return !ready.empty() || Clock::now() >= open_backoff.NotBefore();
+            });
+            continue;
+        }
+
         if (!inflight.TryAcquire()) continue;
 
-        WorkItem work = sched.Next();
-        const uint64_t n = work.op_bytes;
+        if (!work) work = sched.Next();
+        const uint64_t n = work->op_bytes;
         if (!bucket.TryAcquire(n)) {
             inflight.Release();
             const double wait_s = bucket.SecondsUntil(n);
@@ -271,16 +296,21 @@ int RunEngine(const RunConfig& cfg) {
         registry.SetInflight(live.load(std::memory_order_relaxed));
         FileSessionPacing p = pacing;
         p.prepaid_op_bytes = n;
-        StartFileSession(work.session, session_done, std::move(p));
+        const WorkItem item = std::move(*work);
+        work.reset();
+        StartFileSession(item.session, session_done, std::move(p));
     }
 
     stop_pace.store(true, std::memory_order_release);
     pace_cv.notify_all();
+    // Closed outside pace_mu: a close can finish the session, which takes that lock.
+    std::deque<std::shared_ptr<FileSession>> parked;
     {
         std::lock_guard<std::mutex> lock(pace_mu);
-        for (auto& s : ready) FileSessionCloseNow(s);
-        ready.clear();
+        parked.swap(ready);
     }
+    for (auto& s : parked) FileSessionCloseNow(s);
+    parked.clear();
 
     // Drain wait: see kDrainWaitCapSec / kDrainTimeoutGraceSec in run_config.hh.
     double drain_cap_s = kDrainWaitCapSec;
@@ -297,6 +327,10 @@ int RunEngine(const RunConfig& cfg) {
         XRDHOVER_LOG_WARN("drain timed out with %" PRIu64 " session(s) still live",
                      live.load(std::memory_order_relaxed));
     }
+
+    // The last callback drops live inside pace_mu. Wait for it to let go before
+    // these locals go away.
+    { std::lock_guard<std::mutex> lock(pace_mu); }
 
     stop_timer.store(true, std::memory_order_release);
     if (timer.joinable()) timer.join();
