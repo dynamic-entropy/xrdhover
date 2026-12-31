@@ -6,6 +6,7 @@
 #include "xrdhover/inflight.hh"
 #include "xrdhover/log.hh"
 #include "xrdhover/metrics.hh"
+#include "xrdhover/read_backoff.hh"
 #include "xrdhover/scheduler.hh"
 #include "xrdhover/soft_fault_log.hh"
 #include "xrdhover/token_bucket.hh"
@@ -23,6 +24,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 
 namespace xrdhover {
 namespace {
@@ -113,6 +115,8 @@ int RunEngine(const RunConfig& cfg) {
     const auto t0 = Clock::now();
     const auto deadline = t0 + std::chrono::duration_cast<Clock::duration>(
                                    std::chrono::duration<double>(cfg.duration_s));
+    ReadBackoff backoff(t0, cfg.seed);
+    bool gave_up = false;
 
     XRDHOVER_LOG_INFO("run %s: duration=%s rate=%s max_inflight=%" PRIu32
                     " pattern=%s files=%zu bucket_capacity=%s scitag=%d",
@@ -172,9 +176,10 @@ int RunEngine(const RunConfig& cfg) {
     };
     pacing.on_read_op = [&](double op_s, uint64_t bytes, const std::string& data_server) {
         registry.ObserveRead(op_s, bytes, data_server);
+        if (bytes > 0) backoff.OnRead(Clock::now());
     };
 
-    auto session_done = [&](FileSessionResult result) {
+    auto session_done = [&](const FileSessionResult& result, Clock::time_point started) {
         if (result.ok) {
             registry.ObserveSessionOk(result.open_ms / 1000.0, result.ttfb_ms / 1000.0,
                                       result.read_s, static_cast<double>(result.open_hosts),
@@ -205,13 +210,27 @@ int RunEngine(const RunConfig& cfg) {
             }
         }
 
-        live.fetch_sub(1, std::memory_order_relaxed);
-        registry.SetInflight(live.load(std::memory_order_relaxed));
+        if (result.bytes_read == 0) backoff.OnFail(started, Clock::now());
+
         inflight.Release();
+        {
+            // Under pace_mu, or the loop below can miss this between its check
+            // and its wait, and then sleep until the deadline.
+            std::lock_guard<std::mutex> lock(pace_mu);
+            live.fetch_sub(1, std::memory_order_relaxed);
+        }
+        registry.SetInflight(live.load(std::memory_order_relaxed));
         pace_cv.notify_one();
     };
 
     while (Clock::now() < deadline) {
+        if (Clock::now() >= backoff.GiveUpAt()) {
+            gave_up = true;
+            XRDHOVER_LOG_ERR("giving up: no data read for %s",
+                             FormatDuration(std::chrono::duration<double>(
+                                                ReadBackoff::kGiveUpAfter).count()).c_str());
+            break;
+        }
         std::shared_ptr<FileSession> cont;
         {
             std::unique_lock<std::mutex> lock(pace_mu);
@@ -252,6 +271,15 @@ int RunEngine(const RunConfig& cfg) {
             continue;
         }
 
+        {
+            std::unique_lock<std::mutex> lock(pace_mu);
+            const auto retry_at = backoff.RetryAt();
+            if (ready.empty() && Clock::now() < retry_at) {
+                pace_cv.wait_until(lock, std::min({deadline, retry_at, backoff.GiveUpAt()}));
+                continue;
+            }
+        }
+
         if (live.load(std::memory_order_relaxed) >= cfg.max_inflight) continue;
         if (!inflight.TryAcquire()) continue;
 
@@ -272,16 +300,25 @@ int RunEngine(const RunConfig& cfg) {
         registry.SetInflight(live.load(std::memory_order_relaxed));
         FileSessionPacing p = pacing;
         p.prepaid_op_bytes = n;
-        StartFileSession(work.session, session_done, std::move(p));
+        backoff.OnStart();
+        StartFileSession(
+            work.session,
+            [&session_done, started = Clock::now()](FileSessionResult result) {
+                session_done(result, started);
+            },
+            std::move(p));
     }
 
     stop_pace.store(true, std::memory_order_release);
     pace_cv.notify_all();
+    std::deque<std::shared_ptr<FileSession>> unfinished;
     {
         std::lock_guard<std::mutex> lock(pace_mu);
-        for (auto& s : ready) FileSessionCloseNow(s);
-        ready.clear();
+        unfinished.swap(ready);
     }
+    // Outside pace_mu: a close can end the session here, and session_done locks it.
+    for (auto& s : unfinished) FileSessionCloseNow(s);
+    unfinished.clear();
 
     // Drain wait: see kDrainWaitCapSec / kDrainTimeoutGraceSec in run_config.hh.
     double drain_cap_s = kDrainWaitCapSec;
@@ -344,6 +381,7 @@ int RunEngine(const RunConfig& cfg) {
     // forever loop races static destruction and SEGV's on exit.
     ShutdownSessionWatchdog();
 
+    if (gave_up) return kExitNoReads;
     return final_snap.sessions_fail > 0 && final_snap.sessions_ok == 0 ? 1 : 0;
 }
 

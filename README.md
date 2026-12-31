@@ -98,6 +98,11 @@ tckestrel treats these as the circuit-breaker contract:
 | 0 | OK (or some sessions failed but at least one succeeded) |
 | 1 | All sessions failed |
 | 2 | Auth / config / empty filelist / usage |
+| 3 | Gave up: nothing could be read for 10 minutes |
+
+When 10 sessions in a row read nothing, `run` tries one session at a time. The
+wait between them starts at 1 s and doubles to 60 s, less up to half at random.
+Any read that returns data ends this.
 
 Workload `run` checks the x509 proxy: not group/other-writable, remaining TTL
 ≥ duration + 300s.
