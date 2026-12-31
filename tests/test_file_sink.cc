@@ -32,7 +32,11 @@ TEST_F(FileSinkTest, WritesJsonlAndResult) {
     MetricsRegistry reg;
     reg.SetLabels("t1", "j1", "default", "root://localhost:10945/");
     reg.SetConfigGauges(10 * 1024 * 1024, 4);
-    reg.ObserveSessionOk(1024 * 1024, 4, 0.005, 0.01, 0.2, 2.0, "localhost:10945");
+    reg.ObserveRead(0.01, 1024 * 1024, "localhost:10945");
+    reg.ObserveRead(0.01, 0, "localhost:10945");
+    reg.ObserveRead(0.01, 0, "localhost:10945");
+    reg.ObserveRead(0.01, 0, "localhost:10945");
+    reg.ObserveSessionOk(0.005, 0.01, 0.2, 2.0, "localhost:10945");
     reg.SampleProc();
 
     RunInfoMeta meta;
@@ -84,7 +88,8 @@ TEST_F(FileSinkTest, WritesWorkloadArtifacts) {
     MetricsRegistry reg;
     reg.SetLabels("wl1", "j1", "aaa", "root://example/");
     reg.SetConfigGauges(0, 2);
-    reg.ObserveSessionOk(1024, 1, 0.001, 0.002, 0.01, 1.0);
+    reg.ObserveRead(0.01, 1024);
+    reg.ObserveSessionOk(0.001, 0.002, 0.01, 1.0);
 
     RunInfoMeta meta;
     meta.version = "0.1.0";

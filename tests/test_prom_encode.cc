@@ -15,7 +15,9 @@ TEST(PromEncode, ContainsCoreSeriesAndHistogramBuckets) {
     MetricsRegistry reg;
     reg.SetLabels("run-a", "host1", "default", "root://localhost/");
     reg.SetConfigGauges(10 * 1024 * 1024, 4);
-    reg.ObserveSessionOk(1024, 2, 0.01, 0.02, 0.5, 1.0, "srv-a:1094");
+    reg.ObserveRead(0.01, 1024, "srv-a:1094");
+    reg.ObserveRead(0.01, 0, "srv-a:1094");
+    reg.ObserveSessionOk(0.01, 0.02, 0.5, 1.0, "srv-a:1094");
     reg.ObserveSessionFail(ErrorClass::Timeout, "srv-a:1094");
     reg.SetInflight(1);
     reg.SampleProc();
@@ -23,7 +25,8 @@ TEST(PromEncode, ContainsCoreSeriesAndHistogramBuckets) {
     auto snap1 = reg.Snapshot(1.25);
     EXPECT_NEAR(snap1.achieved_rate_bytes, 1024.0 / 1.25, 1e-6);
 
-    reg.ObserveSessionOk(1024, 1, 0.01, 0.02, 0.5, 1.0, "srv-b:1094");
+    reg.ObserveRead(0.01, 1024, "srv-b:1094");
+    reg.ObserveSessionOk(0.01, 0.02, 0.5, 1.0, "srv-b:1094");
     auto snap2 = reg.Snapshot(2.25);
     EXPECT_NEAR(snap2.wall_s, 2.25, 1e-9);
     EXPECT_NEAR(snap2.achieved_rate_bytes, 2048.0 / 2.25, 1e-6);
@@ -80,8 +83,10 @@ TEST(PromEncode, DataServerStaysOffTheScrape) {
     MetricsRegistry reg;
     reg.SetLabels("T2_CH_CERN__T1_US_FNAL", "job-1", "link", "root://eoscms.cern.ch:1094/");
     reg.SetConfigGauges(12'500'000, 16);
-    reg.ObserveSessionOk(1000, 1, 0.01, 0.02, 0.1, 1.0, "st-001.cern.ch:1095", "T2_CH_CERN");
-    reg.ObserveSessionOk(3000, 1, 0.01, 0.02, 0.1, 1.0, "st-002.cern.ch:1095", "T2_CH_CERN");
+    reg.ObserveRead(0.01, 1000, "st-001.cern.ch:1095", "T2_CH_CERN");
+    reg.ObserveSessionOk(0.01, 0.02, 0.1, 1.0, "st-001.cern.ch:1095", "T2_CH_CERN");
+    reg.ObserveRead(0.01, 3000, "st-002.cern.ch:1095", "T2_CH_CERN");
+    reg.ObserveSessionOk(0.01, 0.02, 0.1, 1.0, "st-002.cern.ch:1095", "T2_CH_CERN");
     reg.ObserveSessionFail(ErrorClass::Timeout, "st-003.cern.ch:1095");
 
     const auto snap = reg.Snapshot(2.0);
@@ -122,7 +127,9 @@ TEST(PromEncode, AllMetricNamesUseXrdhoverPrefix) {
     MetricsRegistry reg;
     reg.SetLabels("run-a", "host1", "default", "root://localhost/");
     reg.SetConfigGauges(10 * 1024 * 1024, 4);
-    reg.ObserveSessionOk(1024, 2, 0.01, 0.02, 0.5, 1.0, "srv-a:1094", "T2_UK_SGrid");
+    reg.ObserveRead(0.01, 1024, "srv-a:1094", "T2_UK_SGrid");
+    reg.ObserveRead(0.01, 0, "srv-a:1094", "T2_UK_SGrid");
+    reg.ObserveSessionOk(0.01, 0.02, 0.5, 1.0, "srv-a:1094", "T2_UK_SGrid");
     reg.ObserveSessionFail(ErrorClass::Timeout, "srv-a:1094", "T2_UK_SGrid");
     reg.ObserveSoftFault("connection");
     reg.SetInflight(1);

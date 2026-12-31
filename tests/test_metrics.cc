@@ -61,9 +61,9 @@ TEST(MetricsRegistry, SessionOkAndFail) {
     MetricsRegistry r;
     r.SetLabels("run1", "job1", "default", "root://localhost/");
     r.SetConfigGauges(1024 * 1024, 8);
-    r.ObserveSessionOk(1000, 2, 0.01, 0.02, 0.5, 1.0, "ds1.example:1094");
-    r.ObserveReadOp(0.01);
-    r.ObserveReadOp(0.02);
+    r.ObserveRead(0.01, 1000, "ds1.example:1094");
+    r.ObserveRead(0.01, 0, "ds1.example:1094");
+    r.ObserveSessionOk(0.01, 0.02, 0.5, 1.0, "ds1.example:1094");
     r.ObserveSessionFail(ErrorClass::Connection, "ds1.example:1094");
     r.SetInflight(3);
     r.SampleProc();
@@ -94,6 +94,24 @@ TEST(MetricsRegistry, SessionOkAndFail) {
     EXPECT_EQ(s.by_cms_site.at(xrdhover::kUnmappedCmsSite).sessions_fail, 1u);
 }
 
+TEST(MetricsRegistry, BytesCountBeforeTheSessionEndsAndSurviveItsFailure) {
+    MetricsRegistry r;
+    r.ObserveRead(0.5, 8'000'000, "ds1.example:1094");
+    r.ObserveRead(0.5, 8'000'000, "ds1.example:1094");
+
+    auto open = r.Snapshot(2.0);
+    EXPECT_EQ(open.sessions_ok + open.sessions_fail, 0u);
+    EXPECT_EQ(open.bytes_read_total, 16'000'000u);
+    EXPECT_DOUBLE_EQ(open.achieved_rate_bytes, 8e6);
+
+    r.ObserveSessionFail(ErrorClass::Timeout, "ds1.example:1094");
+    auto failed = r.Snapshot(4.0);
+    EXPECT_EQ(failed.sessions_fail, 1u);
+    EXPECT_EQ(failed.bytes_read_total, 16'000'000u);
+    EXPECT_EQ(failed.read_ops_total, 2u);
+    EXPECT_EQ(failed.by_data_server.at("ds1.example:1094").bytes_read, 16'000'000u);
+}
+
 TEST(MetricsRegistry, AttributionWithSiteMap) {
     xrdhover::SiteMap map;
     map.Add("ds-a.example.org", "T2_AA");
@@ -102,11 +120,15 @@ TEST(MetricsRegistry, AttributionWithSiteMap) {
     MetricsRegistry r;
     r.SetLabels("run1", "job1", "default", "root://global/");
     r.SetSiteMap(&map);
-    r.ObserveSessionOk(100, 1, 0.01, 0.02, 0.1, 1.0, "ds-a.example.org:1094");
-    r.ObserveSessionOk(50, 1, 0.01, 0.02, 0.1, 1.0, "ds-a.example.org:1094");
-    r.ObserveSessionOk(200, 1, 0.01, 0.02, 0.1, 1.0, "ds-b.example.org:1094");
+    r.ObserveRead(0.01, 100, "ds-a.example.org:1094");
+    r.ObserveSessionOk(0.01, 0.02, 0.1, 1.0, "ds-a.example.org:1094");
+    r.ObserveRead(0.01, 50, "ds-a.example.org:1094");
+    r.ObserveSessionOk(0.01, 0.02, 0.1, 1.0, "ds-a.example.org:1094");
+    r.ObserveRead(0.01, 200, "ds-b.example.org:1094");
+    r.ObserveSessionOk(0.01, 0.02, 0.1, 1.0, "ds-b.example.org:1094");
     r.ObserveSessionFail(ErrorClass::Timeout, "ds-b.example.org:1094");
-    r.ObserveSessionOk(10, 1, 0.01, 0.02, 0.1, 1.0, "unmapped.example:1094");
+    r.ObserveRead(0.01, 10, "unmapped.example:1094");
+    r.ObserveSessionOk(0.01, 0.02, 0.1, 1.0, "unmapped.example:1094");
 
     auto s = r.Snapshot(2.0);
     ASSERT_EQ(s.by_data_server.size(), 3u);

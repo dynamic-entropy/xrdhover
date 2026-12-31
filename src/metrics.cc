@@ -131,8 +131,8 @@ void MetricsRegistry::SetConfigGauges(uint64_t target_rate_bytes_per_s, uint32_t
 
 void MetricsRegistry::SetSiteMap(const SiteMap* map) { site_map_ = map; }
 
-void MetricsRegistry::AttributeLocked(const std::string& data_server, bool ok, uint64_t bytes,
-                                      ErrorClass error_class, const std::string& cms_site) {
+EndpointStats& MetricsRegistry::EndpointLocked(const std::string& data_server,
+                                               const std::string& cms_site) {
     const std::string key = data_server.empty() ? kUnknownDataServer : data_server;
     EndpointStats& ep = by_data_server_[key];
     ep.data_server = key;
@@ -143,33 +143,31 @@ void MetricsRegistry::AttributeLocked(const std::string& data_server, bool ok, u
             ep.cms_site = site_map_->Lookup(key);
         }
     }
-    if (ok) {
-        ep.bytes_read += bytes;
-        ++ep.sessions_ok;
-    } else {
-        ++ep.sessions_fail;
-        if (error_class != ErrorClass::None) {
-            ep.errors_by_class[ErrorClassName(error_class)] += 1;
-        }
-    }
+    return ep;
 }
 
-void MetricsRegistry::ObserveSessionOk(uint64_t bytes, uint64_t ops, double open_s, double ttfb_s,
-                                       double read_s, double redirects, const std::string& data_server,
+void MetricsRegistry::ObserveSessionOk(double open_s, double ttfb_s, double read_s,
+                                       double redirects, const std::string& data_server,
                                        const std::string& cms_site) {
-    bytes_read_total_.fetch_add(bytes, std::memory_order_relaxed);
     sessions_ok_.fetch_add(1, std::memory_order_relaxed);
-    read_ops_total_.fetch_add(ops, std::memory_order_relaxed);
     open_seconds_.Observe(open_s);
     ttfb_seconds_.Observe(ttfb_s);
     read_seconds_.Observe(read_s);
     redirects_per_open_.Observe(redirects);
 
     std::lock_guard<std::mutex> lock(endpoint_mu_);
-    AttributeLocked(data_server, true, bytes, ErrorClass::None, cms_site);
+    ++EndpointLocked(data_server, cms_site).sessions_ok;
 }
 
-void MetricsRegistry::ObserveReadOp(double seconds) { read_op_seconds_.Observe(seconds); }
+void MetricsRegistry::ObserveRead(double seconds, uint64_t bytes, const std::string& data_server,
+                                  const std::string& cms_site) {
+    read_op_seconds_.Observe(seconds);
+    read_ops_total_.fetch_add(1, std::memory_order_relaxed);
+    bytes_read_total_.fetch_add(bytes, std::memory_order_relaxed);
+
+    std::lock_guard<std::mutex> lock(endpoint_mu_);
+    EndpointLocked(data_server, cms_site).bytes_read += bytes;
+}
 
 void MetricsRegistry::ObserveSessionFail(ErrorClass error_class, const std::string& data_server,
                                          const std::string& cms_site) {
@@ -177,7 +175,9 @@ void MetricsRegistry::ObserveSessionFail(ErrorClass error_class, const std::stri
     errors_by_class_[static_cast<size_t>(error_class)].fetch_add(1, std::memory_order_relaxed);
 
     std::lock_guard<std::mutex> lock(endpoint_mu_);
-    AttributeLocked(data_server, false, 0, error_class, cms_site);
+    EndpointStats& ep = EndpointLocked(data_server, cms_site);
+    ++ep.sessions_fail;
+    if (error_class != ErrorClass::None) ep.errors_by_class[ErrorClassName(error_class)] += 1;
 }
 
 void MetricsRegistry::ObserveSoftFault(const std::string& kind) {

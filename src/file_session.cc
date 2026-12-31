@@ -573,7 +573,7 @@ class FileSession : public std::enable_shared_from_this<FileSession> {
         next_offset_ += got;
         remaining_ = got < requested_ ? 0 : remaining_ - got;
         if (got < requested_) RefundBytes(requested_ - got);
-        if (pacing_.on_read_op) pacing_.on_read_op(lat / 1000.0);
+        if (pacing_.on_read_op) pacing_.on_read_op(lat / 1000.0, got, data_server_);
         requested_ = 0;
 
         if (pacing_.paced && remaining_ > 0 && pacing_.on_ready && !timed_out_) {

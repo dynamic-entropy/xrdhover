@@ -31,7 +31,8 @@ struct FileSessionPacing {
     uint64_t prepaid_op_bytes = 0;
     std::function<void(std::shared_ptr<FileSession>)> on_ready;
     std::function<void(uint64_t bytes)> on_refund;
-    std::function<void(double op_seconds)> on_read_op;
+    std::function<void(double op_seconds, uint64_t bytes, const std::string& data_server)>
+        on_read_op;
 };
 
 // Client-side timings and counters from one completed (or failed) session.

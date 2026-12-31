@@ -170,13 +170,14 @@ int RunEngine(const RunConfig& cfg) {
         bucket.Refund(n);
         pace_cv.notify_one();
     };
-    pacing.on_read_op = [&](double op_s) { registry.ObserveReadOp(op_s); };
+    pacing.on_read_op = [&](double op_s, uint64_t bytes, const std::string& data_server) {
+        registry.ObserveRead(op_s, bytes, data_server);
+    };
 
     auto session_done = [&](FileSessionResult result) {
         if (result.ok) {
-            registry.ObserveSessionOk(result.bytes_read, result.ops, result.open_ms / 1000.0,
-                                      result.ttfb_ms / 1000.0, result.read_s,
-                                      static_cast<double>(result.open_hosts),
+            registry.ObserveSessionOk(result.open_ms / 1000.0, result.ttfb_ms / 1000.0,
+                                      result.read_s, static_cast<double>(result.open_hosts),
                                       result.data_server);
         } else {
             const ErrorClass cls =

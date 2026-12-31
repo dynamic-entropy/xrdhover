@@ -139,11 +139,14 @@ public:
     // Optional CMS site map for clean hostname→site attribution. Not owned.
     void SetSiteMap(const SiteMap* map);
 
-    void ObserveSessionOk(uint64_t bytes, uint64_t ops, double open_s, double ttfb_s, double read_s,
-                          double redirects, const std::string& data_server = {},
-                          const std::string& cms_site = {});
-    // Per-Read issue→complete latency (excludes token-queue wait).
-    void ObserveReadOp(double seconds);
+    void ObserveSessionOk(double open_s, double ttfb_s, double read_s, double redirects,
+                          const std::string& data_server = {}, const std::string& cms_site = {});
+    // One completed Read: issue→complete latency (excludes token-queue wait)
+    // and the bytes it returned. This is the only place bytes are counted, so
+    // an open session reports progress and a session that later fails keeps
+    // the bytes it already read.
+    void ObserveRead(double seconds, uint64_t bytes, const std::string& data_server = {},
+                     const std::string& cms_site = {});
     void ObserveSessionFail(ErrorClass error_class, const std::string& data_server = {},
                             const std::string& cms_site = {});
     // XrdCl Error-level log lines (may not fail a session — soft faults).
@@ -158,8 +161,7 @@ public:
     MetricsSnapshot Snapshot(double wall_s);
 
 private:
-    void AttributeLocked(const std::string& data_server, bool ok, uint64_t bytes, ErrorClass error_class,
-                         const std::string& cms_site);
+    EndpointStats& EndpointLocked(const std::string& data_server, const std::string& cms_site);
 
     std::string run_id_;
     std::string job_id_;
