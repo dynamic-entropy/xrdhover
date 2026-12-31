@@ -1,7 +1,6 @@
 # xrdhover
 
 XRootD (`root://`) held-rate reader for CMS / WLCG data challenges.
-Formerly **xrd-readgen**.
 
 This is the **inner hold process** for [tckestrel](https://github.com/dynamic-entropy/tckestrel):
 one process per Condor job, token-bucket capped, metrics via condor_chirp.

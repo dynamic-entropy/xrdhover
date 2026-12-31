@@ -86,13 +86,11 @@ void AppendGaugeU64(std::ostringstream& o, const char* name, const char* help, c
     o << name << '{' << labels << "} " << value << '\n';
 }
 
-// One le="+Inf" bucket keeps the family a histogram, so a 0.6.5 file in the
-// same textfile directory still merges. The bucket equals _count. Finite
-// bounds stay on the snapshot for result.json and are not scraped.
-void AppendHistogram(std::ostringstream& o, const char* name, const char* help, const std::string& labels,
-                     const HistogramSnapshot& h) {
-    AppendHelpType(o, name, help, "histogram");
-    o << name << "_bucket{" << labels << ",le=\"+Inf\"} " << h.count << '\n';
+// A summary without quantiles: the mean is rate(_sum) / rate(_count). The
+// buckets stay on the snapshot for result.json and are not scraped.
+void AppendSummary(std::ostringstream& o, const char* name, const char* help, const std::string& labels,
+                   const HistogramSnapshot& h) {
+    AppendHelpType(o, name, help, "summary");
 
     char sumbuf[64];
     std::snprintf(sumbuf, sizeof(sumbuf), "%.9g", h.sum);
@@ -121,14 +119,14 @@ std::string EncodePrometheusText(const MetricsSnapshot& snap) {
     AppendGauge(o, "xrdhover_achieved_rate_bytes",
                 "Cumulative achieved read rate (bytes_read / steady_clock wall sec)", L,
                 snap.achieved_rate_bytes);
-    AppendHistogram(o, "xrdhover_open_seconds", "File open latency including redirects", L,
-                    snap.open_seconds);
-    AppendHistogram(o, "xrdhover_ttfb_seconds",
-                    "Time from first Read submit to first byte (excludes token wait)", L,
-                    snap.ttfb_seconds);
-    AppendHistogram(o, "xrdhover_read_op_seconds",
-                    "Per-Read issue-to-complete latency (application RTT; excludes token wait)", L,
-                    snap.read_op_seconds);
+    AppendSummary(o, "xrdhover_open_seconds", "File open latency including redirects", L,
+                  snap.open_seconds);
+    AppendSummary(o, "xrdhover_ttfb_seconds",
+                  "Time from first Read submit to first byte (excludes token wait)", L,
+                  snap.ttfb_seconds);
+    AppendSummary(o, "xrdhover_read_op_seconds",
+                  "Per-Read issue-to-complete latency (application RTT; excludes token wait)", L,
+                  snap.read_op_seconds);
 
     if (!snap.errors_by_class.empty()) {
         AppendHelpType(o, "xrdhover_errors_total", "Hard session failures by classifier class",

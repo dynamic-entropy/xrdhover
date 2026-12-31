@@ -64,8 +64,8 @@ compared to the token-bucket refill. Series are labeled `src_dst`
 
 Read-op, open, and TTFB panels draw the mean, `rate(_sum[2m]) / rate(_count[2m])`.
 Read-op is issue→complete per Read (not ICMP). TTFB is first Read submit →
-first byte (token-queue wait is not included). The scrape keeps one
-`le="+Inf"` bucket so the family stays a histogram. Percentiles stay in
+first byte (token-queue wait is not included). Each family
+is a summary with only `_sum` and `_count`. Percentiles stay in
 `result.json`.
 
 ## `job_id` (not a fleet-board dimension)

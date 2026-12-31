@@ -45,15 +45,6 @@ inline std::string PromFileName(const std::string& run_id, const std::string& jo
     return "xrdhover_" + stem + ".prom";
 }
 
-// Previous basename, "{run_id}_{job_id}", which repeated the link. Empty when
-// there is nothing to retire.
-inline std::string LegacyPromFileName(const std::string& run_id, const std::string& job_id) {
-    if (run_id.empty() || job_id.empty()) return {};
-    const std::string legacy = "xrdhover_" + run_id + "_" + job_id + ".prom";
-    if (legacy == PromFileName(run_id, job_id)) return {};
-    return legacy;
-}
-
 class ChirpSink {
 public:
     // chirp_binary: explicit path to condor_chirp (empty = auto-discover).
@@ -78,7 +69,6 @@ public:
 private:
     bool RunChirp(const char* const argv[], int argc);
     bool PutFile(const std::string& remote_path, const std::string& body);
-    bool RemoveFile(const std::string& remote_path);
 
     void PushPromFile(const MetricsSnapshot& snap);
 
@@ -86,8 +76,6 @@ private:
 
     std::string chirp_binary_;
     std::string prom_remote_path_;
-    std::string legacy_remote_path_;
-    bool legacy_removed_ = false;
     // Child that survived SIGKILL. The next Push reaps it or skips the spawn.
     pid_t stuck_pid_ = -1;
 };

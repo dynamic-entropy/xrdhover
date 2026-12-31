@@ -44,7 +44,7 @@ struct RunConfig {
     std::string chirp_prom_path;        // remote dir on AP for .prom files (empty = disabled)
     std::string chirp_binary;           // explicit path (empty = auto-discover)
 
-    // Workload reproducibility (empty when launched via legacy CLI flags).
+    // Workload reproducibility (empty when run from flags).
     int schema_version = 0;
     std::string auth_mode;               // e.g. "x509"
     std::string workload_hash;           // SHA-256 of canonical resolved JSON

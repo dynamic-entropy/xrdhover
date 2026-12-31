@@ -112,8 +112,6 @@ ChirpSink::ChirpSink(std::string chirp_binary, std::string prom_remote_dir,
     if (!prom_remote_dir.empty()) {
         prom_remote_dir = TrimTrailingSlash(std::move(prom_remote_dir));
         prom_remote_path_ = prom_remote_dir + "/" + PromFileName(run_id, job_id);
-        const std::string legacy = LegacyPromFileName(run_id, job_id);
-        if (!legacy.empty()) legacy_remote_path_ = prom_remote_dir + "/" + legacy;
     }
 }
 
@@ -160,23 +158,9 @@ bool ChirpSink::PutFile(const std::string& remote_path, const std::string& body)
     return ok;
 }
 
-bool ChirpSink::RemoveFile(const std::string& remote_path) {
-    const char* argv[] = {"remove", remote_path.c_str()};
-    return RunChirp(argv, 2);
-}
-
 void ChirpSink::PushPromFile(const MetricsSnapshot& snap) {
     if (prom_remote_path_.empty()) return;
-    const std::string body = EncodePrometheusText(snap);
-    PutFile(prom_remote_path_, body);
-    // The previous name repeated run_id. Drop it once so node_exporter does
-    // not scrape the same series from both files.
-    if (!legacy_remote_path_.empty() && !legacy_removed_) {
-        RemoveFile(legacy_remote_path_);
-        // A child that survived SIGKILL blocked this remove. Try again
-        // once that pid has been reaped.
-        if (stuck_pid_ <= 0) legacy_removed_ = true;
-    }
+    PutFile(prom_remote_path_, EncodePrometheusText(snap));
 }
 
 void ChirpSink::Push(const MetricsSnapshot& snap) {

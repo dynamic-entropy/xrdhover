@@ -6,8 +6,6 @@
 #   dev/local-server.sh --stop
 #   dev/local-server.sh --status
 #   dev/local-server.sh --help
-#
-# Positional (legacy): dev/local-server.sh [data_dir] [port]
 set -euo pipefail
 
 DATA_DIR="/tmp/xrdhover-data"
@@ -19,7 +17,7 @@ LOG_FILE="/tmp/xrdhover-xrootd.log"
 
 usage() {
   cat <<'EOF'
-Usage: dev/local-server.sh [options] [data_dir] [port]
+Usage: dev/local-server.sh [options]
 
   --background, -b   Run xrootd in the background (PID in /tmp/xrdhover-xrootd.pid)
   --stop             Stop a background server started by this script
@@ -27,8 +25,6 @@ Usage: dev/local-server.sh [options] [data_dir] [port]
   --data-dir DIR     Export directory (default: /tmp/xrdhover-data)
   --port PORT        Listen port (default: 10945)
   --help, -h         Show this help
-
-Legacy: positional [data_dir] [port] still work.
 EOF
 }
 
@@ -40,22 +36,10 @@ while [[ $# -gt 0 ]]; do
     --data-dir) DATA_DIR="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
-    --) shift; break ;;
-    -*)
-      echo "unknown option: $1" >&2
+    *)
+      echo "unknown argument: $1" >&2
       usage >&2
       exit 2
-      ;;
-    *)
-      # Legacy positionals: first → data_dir, second → port
-      if [[ "$DATA_DIR" == "/tmp/xrdhover-data" && "$1" != /* && "$1" =~ ^[0-9]+$ ]]; then
-        PORT="$1"
-      elif [[ "$DATA_DIR" == "/tmp/xrdhover-data" ]]; then
-        DATA_DIR="$1"
-      else
-        PORT="$1"
-      fi
-      shift
       ;;
   esac
 done

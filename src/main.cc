@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
     read_cmd->add_option("--vector", read_opts.vector_chunks, "Use VectorRead with N chunks per op");
     read_cmd->add_flag("--json", read_opts.json, "JSON output");
 
-    // run: legacy flags OR workload JSON (mutually exclusive modes)
+    // run: flags OR workload JSON (mutually exclusive modes)
     xrdhover::RunConfig run_cfg;
     std::string duration_str = "30s";
     std::string rate_str;
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
     if (read_cmd->parsed()) return xrdhover::RunReadCommand(read_opts);
 
     if (run_cmd->parsed()) {
-        const std::vector<CLI::Option*> legacy_config_opts = {
+        const std::vector<CLI::Option*> config_opts = {
             endpoint_opt,         filelist_opt,         duration_opt,       rate_opt,
             max_inflight_opt,          pattern_opt,          chunk_opt,          vector_chunks_opt,
             vector_fraction_opt,  max_bytes_opt,      session_timeout_opt,
@@ -163,9 +163,9 @@ int main(int argc, char** argv) {
             run_id_opt,           job_id_opt,           snapshot_opt};
 
         if (!run_workload.empty()) {
-            if (AnyCounted(legacy_config_opts)) {
+            if (AnyCounted(config_opts)) {
                 std::fprintf(stderr,
-                             "error: workload mode rejects legacy run config flags "
+                             "error: workload mode rejects run config flags "
                              "(edit the JSON, or omit the workload path)\n");
                 return 2;
             }
