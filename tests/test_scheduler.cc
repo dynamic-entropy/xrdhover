@@ -37,6 +37,18 @@ TEST(Scheduler, WalksFilelistInOrderAndWraps) {
     EXPECT_EQ(urls[4], JoinUrl(cfg.endpoint, "/b"));
 }
 
+TEST(Scheduler, PeekDoesNotSkipAFile) {
+    const RunConfig cfg = Config(PatternType::Random);
+    Scheduler sched(cfg);
+    for (const char* path : {"/a", "/b", "/c", "/a"}) {
+        const auto seed = sched.Peek().session.offset_seed;
+        for (int i = 0; i < 3; ++i) EXPECT_EQ(sched.Peek().session.offset_seed, seed);
+        const auto item = sched.Next();
+        EXPECT_EQ(item.session.url, JoinUrl(cfg.endpoint, path));
+        EXPECT_EQ(item.session.offset_seed, seed);
+    }
+}
+
 TEST(Scheduler, RandomPatternDrawsOneOffsetSeedPerOpen) {
     const RunConfig cfg = Config(PatternType::Random);
     Scheduler sched(cfg);

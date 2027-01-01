@@ -283,8 +283,7 @@ int RunEngine(const RunConfig& cfg) {
         if (live.load(std::memory_order_relaxed) >= cfg.max_inflight) continue;
         if (!inflight.TryAcquire()) continue;
 
-        WorkItem work = sched.Next();
-        const uint64_t n = work.op_bytes;
+        const uint64_t n = sched.Peek().op_bytes;
         if (!bucket.TryAcquire(n)) {
             inflight.Release();
             const double wait_s = bucket.SecondsUntil(n);
@@ -296,6 +295,7 @@ int RunEngine(const RunConfig& cfg) {
             continue;
         }
 
+        const WorkItem work = sched.Next();
         live.fetch_add(1, std::memory_order_relaxed);
         registry.SetInflight(live.load(std::memory_order_relaxed));
         FileSessionPacing p = pacing;

@@ -1,13 +1,24 @@
 #include "xrdhover/scheduler.hh"
 
 #include <algorithm>
+#include <utility>
 
 namespace xrdhover {
 
 Scheduler::Scheduler(const RunConfig& cfg)
     : cfg_(cfg), rng_(cfg.seed), offset_rng_(cfg.seed) {}
 
+const WorkItem& Scheduler::Peek() {
+    if (!peeked_) peeked_ = Make();
+    return *peeked_;
+}
+
 WorkItem Scheduler::Next() {
+    Peek();
+    return *std::exchange(peeked_, std::nullopt);
+}
+
+WorkItem Scheduler::Make() {
     WorkItem item;
     // files.txt in order, wrapping. The seed is not a file sampler.
     const size_t idx = next_file_ % cfg_.files.size();

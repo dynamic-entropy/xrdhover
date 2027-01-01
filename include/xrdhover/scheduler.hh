@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -22,13 +23,20 @@ class Scheduler {
    public:
     explicit Scheduler(const RunConfig& cfg);
 
+    // The next item, without moving on. It stays the same until Next() takes it,
+    // so a caller that has to wait for tokens does not skip a file.
+    const WorkItem& Peek();
+
     WorkItem Next();
 
    private:
+    WorkItem Make();
+
     const RunConfig& cfg_;
     std::mt19937_64 rng_;
     std::mt19937_64 offset_rng_;
     size_t next_file_ = 0;
+    std::optional<WorkItem> peeked_;
 };
 
 }  // namespace xrdhover
