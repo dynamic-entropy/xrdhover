@@ -44,8 +44,9 @@ xrdhover version
 
 CMS glideins do not ship XrdCl. Do not use CVMFS for the **executable**. Do not
 cmsenv a 15.x–20.0 release (XRootD 5) or an el8 `SCRAM_ARCH` on an el9 WN
-(`libssl.so.1.1`). Version table:
-[tckestrel/docs/xrdhover.md](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/xrdhover.md#cmssw--xrdcl).
+(`libssl.so.1.1`). The first line of a release's `xrootd.spec` in cmsdist gives
+its XRootD version, for example
+[CMSSW_20_1_0_pre2](https://raw.githubusercontent.com/cms-sw/cmsdist/REL/CMSSW_20_1_0_pre2/el9_amd64_gcc13/xrootd.spec).
 
 ```text
 executable           = run_xrdhover.sh
@@ -60,8 +61,11 @@ Preflight on the schedd (no XRootD I/O):
 xrdhover validate job.json
 ```
 
-Field mapping, `run_id` / `job_id` rules, and the read window live in
-[tckestrel/docs/xrdhover.md](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/xrdhover.md).
+tckestrel writes `job.json` from its controller YAML. The job rate, run length,
+and read sizes are under
+[`plan`](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/configuration.md#plan), and the
+`run_id` / `job_id` rules are in
+[monitoring.md](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/monitoring.md#what-the-directory-holds).
 Schema is `schema_version: 1`. A target has `read_pattern`
 (`read_size`, `max_session_bytes`, `max_inflight`) and the workload has
 `metrics` (`job_id`, `interval`, `prom_path`). `read_size` is one

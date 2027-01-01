@@ -2,14 +2,14 @@
 
 Importable JSON. The observability stack is **not** shipped here — only
 dashboard definitions. The collector is the schedd node_exporter:
-[tckestrel monitoring](../../tckestrel/docs/monitoring.md).
+[tckestrel monitoring](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/monitoring.md).
 
 | File | Story |
 |---|---|
 | [`xrdhover-dc27.json`](xrdhover-dc27.json) | **Chirp** (node_exporter textfile on the schedd): achieved throughput by source–dest (with target overlay), success rate, open/TTFB mean, Read-op mean, FileSessions **rate**, then hard and soft errors side by side. Freshness keeps the host with the newest `xrdhover_push_time_seconds` per `job_id`, and that push must be under 120s. A series with no fresh sample is 0 for the rest of the visible range. Stats drop at 120s. The JSON defaults `job` to `si`, the CMS monitoring label for the vocms059 scrape. |
 | [`xrdhover-dc27-per-job.json`](xrdhover-dc27-per-job.json) | **Chirp, one series per job** (`job_id` = `{source}__{dest}__{index}`, for example `T2_CH_CERN__T1_US_FNAL__0`; `host` = worker `gethostname()`). Rate per job and per host, inflight, bytes, read-op mean. `source` and `dest` are independent multi-selects, then `host` and `job_id`. Freshness is `and on (job, src_dst, job_id, host)` so one live worker does not keep another host's series. Each point is that join at the bin step. A chirp older than 120s draws 0 for the rest of the visible range. The fleet board sums these away and keeps the newest host for each `job_id`. |
 
-tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](../../tckestrel/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
+tckestrel campaign ClassAds: [`tckestrel/dashboards/tckestrel-dc27.json`](https://github.com/dynamic-entropy/tckestrel/blob/master/dashboards/tckestrel-dc27.json) (`tckestrel_*`, same Prometheus `job` as the chirp scrape).
 
 **Hard vs soft:** `xrdhover_errors_total` = failed sessions;
 `xrdhover_soft_faults_total` = XrdCl Error log lines (e.g. connection reset)
@@ -137,7 +137,7 @@ which is xrdhover's own. The level is Error when `XRD_LOGLEVEL` is unset;
 `Info` and above still include those lines.
 The worker does not run `query config sitename`. `result.json` `by_cms_site`
 is `unmapped` unless a caller already knew the site. That rollup is not
-scraped. See [sitename-query.md](../docs/sitename-query.md).
+scraped.
 
 Prefer `xrdhover_achieved_rate_bytes` (gauge): cumulative `bytes_read / elapsed`
 on the generator’s `steady_clock`. Rate panels use Grafana unit `bps` (SI
