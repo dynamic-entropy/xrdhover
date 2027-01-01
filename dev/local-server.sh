@@ -8,7 +8,7 @@
 #   dev/local-server.sh --help
 set -euo pipefail
 
-DATA_DIR="/tmp/xrdhover-data"
+DATA_DIR="/var/tmp/xrdhover-data"
 PORT="10945"  # 10940 is often a local federation meta-manager
 BACKGROUND=0
 ACTION="start"
@@ -22,7 +22,7 @@ Usage: dev/local-server.sh [options]
   --background, -b   Run xrootd in the background (PID in /tmp/xrdhover-xrootd.pid)
   --stop             Stop a background server started by this script
   --status           Show whether the background server is running
-  --data-dir DIR     Export directory (default: /tmp/xrdhover-data)
+  --data-dir DIR     Export directory (default: /var/tmp/xrdhover-data)
   --port PORT        Listen port (default: 10945)
   --help, -h         Show this help
 EOF

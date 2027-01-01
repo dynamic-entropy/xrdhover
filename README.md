@@ -84,7 +84,7 @@ dev/local-server.sh
 
 # terminal 2
 cmake -S . -B build && cmake --build build -j
-build/xrdhover read root://localhost:10945//tmp/xrdhover-data/test-256M.bin
+build/xrdhover read root://localhost:10945//var/tmp/xrdhover-data/test-256M.bin
 build/xrdhover run --endpoint root://localhost:10945/ \
   --filelist filelists/local.txt --duration 30s --rate 400Mbps \
   --max-bytes 32MiB
