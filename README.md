@@ -15,11 +15,11 @@ curl -fsSL https://github.com/dynamic-entropy/xrdhover/releases/latest/download/
 xrdhover version
 ```
 
-The script installs the latest EL9 build as `/usr/local/bin/xrdhover` and puts example workloads in `/etc/xrdhover/`. Set these variables before `bash`, as in `sudo VERSION=0.7.1 bash`:
+The script installs the latest EL9 build as `/usr/local/bin/xrdhover` and puts example workloads in `/etc/xrdhover/`. Set these variables before `bash`, as in `sudo VERSION=0.7.2 bash`:
 
 | Variable | Effect |
 |---|---|
-| `VERSION=0.7.1` | Install that version |
+| `VERSION=0.7.2` | Install that version |
 | `ARCH=linux-amd64-el10` | Install the EL10 build |
 | `PREFIX=/opt/xrdhover` | Install the binary there instead of `/usr/local` |
 
