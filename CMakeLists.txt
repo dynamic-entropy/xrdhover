@@ -142,4 +142,12 @@ if(XRDHOVER_ENABLE_TESTS)
 
   include(GoogleTest)
   gtest_discover_tests(xrdhover-tests)
+
+  # The documented examples must load as they are shipped.
+  foreach(example workloads/example.json workloads/job.json
+      packaging/share/xrdhover/workloads/example.json
+      packaging/share/xrdhover/workloads/job.json)
+    add_test(NAME validate/${example}
+      COMMAND xrdhover validate ${CMAKE_CURRENT_SOURCE_DIR}/${example})
+  endforeach()
 endif()

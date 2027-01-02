@@ -1,7 +1,8 @@
 build/
 .cache/
 dist/
-docs/
+/docs/*
+!/docs/workload.md
 compile_commands.json
 proxy
 results/

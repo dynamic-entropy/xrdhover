@@ -1,147 +1,106 @@
-# xrdhover
+# XrdHover
 
-XRootD (`root://`) held-rate reader for CMS / WLCG data challenges.
+[![test](https://github.com/dynamic-entropy/xrdhover/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/dynamic-entropy/xrdhover/actions/workflows/test.yml)
 
-This is the **inner hold process** for [tckestrel](https://github.com/dynamic-entropy/tckestrel):
-one process per Condor job, token-bucket capped, metrics via condor_chirp.
-tckestrel owns Condor, Rucio, filelists, and the outer fleet loop.
+XrdHover is an XRootD load generator. It takes a list of files and a target rate, reads the files over `root://` under a token-bucket limit, and reports throughput, latency and errors. The data is discarded.
 
-All traffic is tagged `XRD_APPNAME=xrdhover/<version>` so server-side
-monitoring (MONIT) can identify it. If `XRD_APPNAME` is already set, that
-value is sent instead. An optional workload field `scitag` (65–65535) is
-sent on each open as `scitag.flow`. The storage server marks the return
-packets when packet marking is configured to honor that CGI.
+One process generates a steady load from one host. For data challenges, [TCKestrel](https://github.com/dynamic-entropy/tckestrel) runs many of them as HTCondor jobs, to reach a target throughput on each link between WLCG sites. The [project website](https://dynamic-entropy.github.io/tckestrel/) covers both, including [rate control](https://dynamic-entropy.github.io/tckestrel/rate-control.html) with a token-bucket simulator.
 
-## Install
+## Installation
 
-From [GitHub Releases](https://github.com/dynamic-entropy/xrdhover/releases).
-`linux-amd64` and `linux-aarch64` are **AlmaLinux 9** builds (glibc 2.34, OpenSSL 3).
-`linux-amd64` is the CMS Connect / tckestrel WN (`+REQUIRED_OS=rhel9`).
-`linux-amd64-el10` and `linux-aarch64-el10` are AlmaLinux 10 builds.
-`install.sh` selects `linux-amd64` or `linux-aarch64` from `uname -m`.
-Requires `xrootd-client` 6 (`libXrdCl.so.6`) on the host, or CMSSW `LD_LIBRARY_PATH` on the grid.
+Releases are x86-64 binaries for EL9 and EL10. They need the XRootD 6 client library, from the `xrootd-client` package.
 
 ```sh
 curl -fsSL https://github.com/dynamic-entropy/xrdhover/releases/latest/download/install.sh | sudo bash
 xrdhover version
 ```
 
-| Path | Role |
+The script installs the latest EL9 build as `/usr/local/bin/xrdhover` and puts example workloads in `/etc/xrdhover/`. Set these variables before `bash`, as in `sudo VERSION=0.7.1 bash`:
+
+| Variable | Effect |
 |---|---|
-| `/usr/local/bin/xrdhover` | binary |
-| `/etc/xrdhover/` | example workloads and filelists |
-| `/var/lib/xrdhover/results` | FileSink output |
+| `VERSION=0.7.1` | Install that version |
+| `ARCH=linux-amd64-el10` | Install the EL10 build |
+| `PREFIX=/opt/xrdhover` | Install the binary there instead of `/usr/local` |
 
-## Condor / tckestrel
+On ARM, [build from source](#build-from-source).
 
-**ABI stack for Condor** (all three must be the same OS family):
+## Local test
 
-| Layer | Pin |
-|---|---|
-| Glidein | `+REQUIRED_OS=rhel9` (el9) |
-| Binary | `linux-amd64` = AlmaLinux 9 + XRootD 6. el10 is `linux-amd64-el10`. |
-| `libXrdCl.so.6` | `run_xrdhover.sh` takes `LD_LIBRARY_PATH` from scram runtime of `CMSSW_20_1_0_pre2` (`el9_*`, cmsdist 6.0.2) |
+From a source checkout with XrdHover built, and with the `xrootd` server installed. The script creates a 256 MiB file and serves it on loopback.
 
-CMS glideins do not ship XrdCl. Do not use CVMFS for the **executable**. Do not
-cmsenv a 15.x–20.0 release (XRootD 5) or an el8 `SCRAM_ARCH` on an el9 WN
-(`libssl.so.1.1`). The first line of a release's `xrootd.spec` in cmsdist gives
-its XRootD version, for example
-[CMSSW_20_1_0_pre2](https://raw.githubusercontent.com/cms-sw/cmsdist/REL/CMSSW_20_1_0_pre2/el9_amd64_gcc13/xrootd.spec).
+```sh
+dev/local-server.sh --background
+build/xrdhover run --endpoint root://localhost:10945/ \
+  --filelist filelists/local.txt --duration 10s --rate 400Mbps --max-bytes 32MiB
+dev/local-server.sh --stop
+```
+
+The run ends with a summary:
 
 ```text
-executable           = run_xrdhover.sh
-transfer_executable  = true
-arguments            = -C CMSSW_20_1_0_pre2 -- run job.json
-transfer_input_files = job.json, files.txt, xrdhover
+elapsed:        10.034 s
+sessions:       15 ok / 0 fail
+bytes:          500.17 MB (500170752)
+achieved:       398.77 Mbps
+target:         400.00 Mbps (from '400Mbps')
 ```
 
-Preflight on the schedd (no XRootD I/O):
+## Commands
+
+| Command | Function |
+|---|---|
+| `xrdhover run` | Generate load, from flags or from a workload file |
+| `xrdhover validate job.json` | Check a workload file, without network access |
+| `xrdhover probe job.json` | Open each file of the list once and time the first byte |
+| `xrdhover read root://…` | Read one file and report its latency and throughput |
+| `xrdhover version` | Print the versions of XrdHover and the XRootD client |
+
+Grid jobs are configured by a workload file. [docs/workload.md](docs/workload.md) documents its fields, the proxy check, the metrics and the behaviour on errors. Two examples are included: [example.json](workloads/example.json) reads from the local server, and [job.json](workloads/job.json) has the shape of a grid job.
 
 ```sh
-xrdhover validate job.json
+build/xrdhover run workloads/example.json --skip-auth-check
 ```
-
-tckestrel writes `job.json` from its controller YAML. The job rate, run length,
-and read sizes are under
-[`plan`](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/configuration.md#plan), and the
-`run_id` / `job_id` rules are in
-[monitoring.md](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/monitoring.md#what-the-directory-holds).
-Schema is `schema_version: 1`. A target has `read_pattern`
-(`read_size`, `max_session_bytes`, `max_inflight`) and the workload has
-`metrics` (`job_id`, `interval`, `prom_path`). `read_size` is one
-`Read()`. `max_session_bytes` is one Open..Close, read contiguously
-from one random offset. `0` and `"auto"` are rejected. `target_rate`
-`"0"` skips the token bucket. The scheduler opens every file of
-`files.txt` in order, and then starts again.
-
-A grid-shaped example is [workloads/job.json](workloads/job.json).
-
-## Local run
-
-```sh
-# terminal 1: throwaway local server (creates a 256 MiB test file)
-dev/local-server.sh
-
-# terminal 2
-cmake -S . -B build && cmake --build build -j
-build/xrdhover read root://localhost:10945//var/tmp/xrdhover-data/test-256M.bin
-build/xrdhover run --endpoint root://localhost:10945/ \
-  --filelist filelists/local.txt --duration 30s --rate 400Mbps \
-  --max-bytes 32MiB
-# or: build/xrdhover run workloads/example.json --skip-auth-check
-```
-
-tckestrel does not emit a flag line.
 
 ## Exit codes
 
-tckestrel treats these as the circuit-breaker contract:
-
 | Code | Meaning |
 |---|---|
-| 0 | OK (or some sessions failed but at least one succeeded) |
-| 1 | All sessions failed |
-| 2 | Auth / config / empty filelist / usage |
-| 3 | Gave up: nothing could be read for 10 minutes |
+| 0 | At least one session succeeded, or none failed |
+| 1 | Every session failed |
+| 2 | Bad arguments, configuration, credentials or file list |
+| 3 | Nothing could be read for 10 minutes |
 
-When 10 sessions in a row read nothing, `run` tries one session at a time. The
-wait between them starts at 1 s and doubles to 60 s, less up to half at random.
-Any read that returns data ends this.
+TCKestrel uses codes 2 and 3 to tell setup failures from an unreadable source.
 
-Workload `run` checks the x509 proxy: not group/other-writable, remaining TTL
-≥ duration + 300s.
+## Build from source
 
-## Metrics
-
-The live view is a **link** (`src_dst` = `SOURCE__DEST`). Chirp writes
-Prometheus text (`.prom`) and ClassAd gauges. Scrape
-`xrdhover_achieved_rate_bytes` (bytes / wall; cumulative) against
-`xrdhover_target_rate_bytes` (token-bucket refill). Inflight is
-`xrdhover_inflight_reads` vs `xrdhover_max_inflight`. The worker does not
-query a disk for its sitename. Disk hosts live in `result.json`. FileSessions rate is PromQL
-`rate(xrdhover_sessions_total[2m])`. Open, TTFB, and per-Read latency are
-`_sum` and `_count` (the mean is `rate(_sum)/rate(_count)`; token wait is
-not included). Percentiles stay in `result.json`.
-`job_id` is unique per Condor job so N jobs on one link stay distinct
-samples. Grafana sums it away (not a variable or legend).
-
-Import [dashboards/xrdhover-dc27.json](dashboards/xrdhover-dc27.json)
-and [dashboards/xrdhover-dc27-per-job.json](dashboards/xrdhover-dc27-per-job.json)
-into Grafana. See [dashboards/README.md](dashboards/README.md).
-
-## Build / test / release
-
-Requires CMake ≥ 3.24, C++17, **XRootD 6** client libraries, and OpenSSL.
-
-CI tests and publishes AlmaLinux 9 and 10 on `linux/amd64`. aarch64 CI is paused until the XRootD stable repo publishes an aarch64 repodata.
-`linux-amd64` and `linux-aarch64` stay the el9 artifacts tckestrel fetches
-(`BUILD_OS` `el9-amd64` and `el9-aarch64`). el10 tarballs use the `-el10` suffix.
+Requires CMake 3.24, a C++17 compiler, OpenSSL and the XRootD 6 development files (`xrootd-client-devel`). CMake downloads the other dependencies.
 
 ```sh
+git clone https://github.com/dynamic-entropy/xrdhover.git
+cd xrdhover
 cmake -S . -B build
 cmake --build build -j
 ctest --test-dir build --output-on-failure
-./scripts/build-release.sh                  # el9 amd64 → linux-amd64
-ALMA_VERSION=10 ./scripts/build-release.sh  # → linux-amd64-el10
-PLATFORM=linux/arm64 ./scripts/build-release.sh  # el9 arm64 → linux-aarch64
 ```
+
+GitHub Actions tests pull requests and `master` on AlmaLinux 9 and 10. Pushing a `v*` tag builds both and publishes a release. ARM builds are paused, because the XRootD repository has no aarch64 packages for EL9 or EL10.
+
+`scripts/build-release.sh` builds a release archive in a container, with Podman or Docker:
+
+| Command | Archive suffix |
+|---|---|
+| `scripts/build-release.sh` | `linux-amd64` |
+| `ALMA_VERSION=10 scripts/build-release.sh` | `linux-amd64-el10` |
+| `PLATFORM=linux/arm64 scripts/build-release.sh` | `linux-aarch64` |
+
+An archive without the `-el10` suffix must be an EL9 build: TCKestrel downloads it by that name for EL9 workers. How those jobs find the XRootD library is described in [TCKestrel's HTCondor documentation](https://github.com/dynamic-entropy/tckestrel/blob/master/docs/condor.md#worker-environment).
+
+## Dashboards
+
+[dashboards/](dashboards/README.md) contains two Grafana dashboards, one per link and one per job.
+
+## License
+
+[MIT](LICENSE)

@@ -10,7 +10,7 @@
     {
       "name": "T2_CH_CERN__T1_US_FNAL",
       "endpoint": "root://eoscms.cern.ch:1094/",
-      "filelist": "files.txt",
+      "filelist": "../filelists/files.txt",
       "target_rate": "100Mbps",
       "read_pattern": {
         "read_size": "8MB",
@@ -28,6 +28,6 @@
   "metrics": {
     "job_id": "T2_CH_CERN__T1_US_FNAL__0",
     "interval": "30s",
-    "prom_path": "/home/grid/rchauhan/prom/"
+    "prom_path": "/path/to/textfile-directory/"
   }
 }

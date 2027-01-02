@@ -19,14 +19,12 @@ even when the session still completes.
 
 The live view is a **link** (`src_dst` = `SOURCE__DEST`): hold rate,
 errors, latency, FileSessions. The worker does not query a disk for its
-sitename, and the scrape has no `cms_site` series. Disk hosts stay in
-`result.json`. ClassAds stay the link totals (`ChirpXrdhoverBytesTotal`
-and the other scalars). `xrdhover_inflight_reads` is still chirped for the
+sitename, and the scrape has no `cms_site` series. `xrdhover_inflight_reads` is chirped for the
 control loop and the per-job board.
 
 | Layer | Metrics | Labels beyond the link |
 |---|---|---|
-| Link | `xrdhover_bytes_read_total`, `xrdhover_sessions_total`, `xrdhover_achieved_rate_bytes`, `xrdhover_target_rate_bytes`, `xrdhover_inflight_reads`, `xrdhover_max_inflight`, errors, open/TTFB/read-op `_sum` and `_count` | none (these are the ClassAd scalars) |
+| Link | `xrdhover_bytes_read_total`, `xrdhover_sessions_total`, `xrdhover_achieved_rate_bytes`, `xrdhover_target_rate_bytes`, `xrdhover_inflight_reads`, `xrdhover_max_inflight`, errors, open/TTFB/read-op `_sum` and `_count` | none |
 
 ## Rates
 
@@ -65,8 +63,7 @@ compared to the token-bucket refill. Series are labeled `src_dst`
 Read-op, open, and TTFB panels draw the mean, `rate(_sum[2m]) / rate(_count[2m])`.
 Read-op is issue→complete per Read (not ICMP). TTFB is first Read submit →
 first byte (token-queue wait is not included). Each family
-is a summary with only `_sum` and `_count`. Percentiles stay in
-`result.json`.
+is a summary with only `_sum` and `_count`, so there are no percentiles.
 
 ## `job_id` (not a fleet-board dimension)
 
@@ -135,9 +132,7 @@ files. There is no ClassAd chirp.
 Soft-fault counting reads XrdCl Error lines and skips the `App` topic,
 which is xrdhover's own. The level is Error when `XRD_LOGLEVEL` is unset;
 `Info` and above still include those lines.
-The worker does not run `query config sitename`. `result.json` `by_cms_site`
-is `unmapped` unless a caller already knew the site. That rollup is not
-scraped.
+The worker does not run `query config sitename`.
 
 Prefer `xrdhover_achieved_rate_bytes` (gauge): cumulative `bytes_read / elapsed`
 on the generator’s `steady_clock`. Rate panels use Grafana unit `bps` (SI
